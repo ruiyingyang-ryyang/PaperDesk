@@ -13,3 +13,17 @@
 .date-days .date-day.is-selected{background:var(--action);color:var(--action-ink)}
 .date-picker-content .modal-actions{margin-top:20px}
 @media(hover:hover){.weekly-range .date-button:hover,.date-day:not(.is-selected):hover{background:var(--row-hover);color:var(--ink)}.date-days .date-day.is-selected:hover{background:var(--primary-hover)}}
+
+/* Keep the discovery actions together when the heading wraps on a narrow screen. */
+.page-heading:has(.research-actions){flex-wrap:wrap;gap:10px}
+.page-heading>.research-actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-left:auto}
+.page-heading>.research-actions>button{box-sizing:border-box;width:100%;min-width:0;height:34px;min-height:34px;margin:0;padding:0 10px;font-size:var(--text-small);font-weight:500;line-height:1;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.page-heading>.research-actions svg{width:15px;height:15px;flex:none}
+.page-heading>.research-actions>.read-visibility[aria-pressed="false"]{background:var(--control);color:var(--ink)}
+.page-heading>.research-actions>.read-visibility[aria-pressed="true"]{background:#245b9e;color:#fff}
+:root[data-theme="dark"] .page-heading>.research-actions>.read-visibility[aria-pressed="true"]{background:#a2c6fc;color:#10263e}
+.weekly-range.publication-range{grid-template-columns:repeat(2,minmax(0,1fr))}
+.publication-tools .settings-hint{margin:9px 0 0;color:var(--muted);font-size:var(--text-small)}
+.idea-preview{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:760px){.page-heading>.research-actions{width:100%;gap:4px}.page-heading>.research-actions>button{padding-inline:4px;white-space:normal;line-height:1.15}}
+@media(max-width:560px){.page-heading>.research-actions svg{display:none}}

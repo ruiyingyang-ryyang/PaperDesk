@@ -3,6 +3,7 @@ const {app,BrowserWindow,ipcMain,session,Notification,Tray,Menu,nativeTheme,safe
 const fs=require('node:fs');const path=require('node:path');const {pathToFileURL}=require('node:url');const Scheduler=require('./scheduler.cjs');
 const F=require('./features.cjs'),W=require('./windows.cjs'),Reports=require('./weekly-export.cjs');
 const C=require('./core.cjs');const P=require('./providers.cjs');const AI=require('./ai.cjs');const crypto=require('node:crypto');
+const PaperFilters=require('./paper-filters.js'),Ideas=require('./ideas.cjs');
 const ChatExport=require('./chat-export.cjs'),Usage=require('./gpt-usage.cjs'),{Favorites}=require('./favorite-papers.cjs');
 let favorites;
 app.setName('PaperDesk');app.setAppUserModelId('PaperDesk.Research');
@@ -40,33 +41,49 @@ async function schedule(enable,preferences=store.data.settings){
 async function checkSchedule(){if(!store||running||resetting)return;const due=C.scheduledDue(store.data.settings);if(due)await runSearch(due).catch(e=>{
   store.data.settings.retryAfter=Date.now()+3600000;store.data.runs.unshift({id:Date.now().toString(36),startedAt:Date.now(),endedAt:Date.now(),scheduled:true,status:'failed',added:0,received:0,pages:0,error:e.message});store.data.runs=store.data.runs.slice(0,100);store.save();changed();notify(store.data.settings.language==='zh'?'定时检索未能启动，请查看运行记录。':'Scheduled search could not start. Check Run history.');
 });}
-async function runSearch(due=null,author=null,weekly=!!due){
+async function runSearch(due=null,author=null,weekly=!!due,filters={}){
   if(running||resetting)throw Error('ALREADY_RUNNING');
-  const s=C.searchSettings(store.data.settings,weekly);author ||= s.authorName?{name:s.authorName,school:s.authorSchool,role:s.authorRole}:null;
+  const s=C.searchSettings(store.data.settings,weekly);
+  s.dateRange=PaperFilters.validateRange(weekly?{}:filters);
+  if (filters.group != null) {
+    if (!Number.isInteger(filters.group) || !s.groups[filters.group]?.length) throw Error('KEYWORDS_REQUIRED');
+    s.groups=s.groups.map((terms,i)=>i===filters.group?terms:[]);
+  }
+  author ||= s.authorName?{name:s.authorName,school:s.authorSchool,role:s.authorRole}:null;
+  if (author && filters.group == null) s.groups=s.groups.map(()=>[]);
+  if (s.dateRange.from) s.yearFrom=Math.max(s.yearFrom||0,Number(s.dateRange.from.slice(0,4)));
+  if (s.dateRange.to) s.yearTo=Math.min(s.yearTo||9999,Number(s.dateRange.to.slice(0,4)));
   if(author&&!C.authorPairs(author).length)throw Error('INVALID_AUTHOR_SEARCH');
   if(!author&&!C.queryPlan(s).length)throw Error('KEYWORDS_REQUIRED');
   const startedAt=Date.now(),window=weekly?F.weeklyWindow(startedAt):null;
   if(weekly){s.yearFrom=Number(window.start.slice(0,4));s.yearTo=Number(window.end.slice(0,4));s.publicationWindow=window;}
-  running=true;let key;try{key=await secret('serpapi');if(!key)throw Error('SERPAPI_KEY_REQUIRED');}catch(e){running=false;changed();throw e;}
+  running=true;let key;try{key=await secret('serpapi');}catch(e){running=false;changed();throw e;}
   controller=new AbortController();
   const run={id:crypto.randomUUID(),startedAt,scheduled:weekly,trigger:due?'schedule':'manual',authorQuery:author,status:'running',added:0,received:0,delivered:0,pages:0,capped:[],queries:author?1:C.queryPlan(s).length,queryConfig:structuredClone(s),paperIds:[],rejected:0,excludedDate:0,excludedYear:0,duplicates:0,window};
   store.data.runs.unshift(run);store.data.runs=store.data.runs.slice(0,100);store.save();changed();
   try{
     const options={signal:controller.signal,onProgress:p=>{progress=p;send('progress',p);},onPaper:async raw=>{
       controller.signal.throwIfAborted();progress={phase:'metadata',current:run.received+1,total:run.received+1};send('progress',progress);
-      const p=raw.metadataStatus==='checked'&&!C.isTruncatedTitle(raw.title)&&raw.journal&&raw.year&&(!weekly||raw.publicationDate)?raw:await P.enrichPaper(raw,controller.signal);
+      const p=raw.metadataStatus==='checked'&&(!author||!raw.sources.includes('arXiv')||P.matchesAuthor(raw,author))&&(!s.journals.length||C.journalMatch(raw,s.journals))&&!C.isTruncatedTitle(raw.title)&&raw.journal&&raw.year&&(!weekly||raw.publicationDate)?raw:await P.enrichPaper(raw,controller.signal);
+      if (!weekly && !PaperFilters.withinDates(p,s.dateRange)) {run.excludedDate++;return;}
+      if (!author || filters.group != null) {
+        p.groups=PaperFilters.matchingGroups(p,s.groups);
+        if (!p.groups.length) return;
+      }
+      if (s.journals.length && !C.journalMatch(p,s.journals)) return;
       if(author&&!P.matchesAuthor(p,author)){run.rejected++;return;}
       if(weekly&&!F.publicationInWindow(p,window)){run.excludedDate++;return;}
       if(!weekly&&!F.inPublicationRange(p,s)){run.excludedYear++;return;}
       if(weekly&&F.alreadyDelivered(p,store.data.deliveryLedger)){run.duplicates++;return;}
-      p.groupRefs=author?[]:p.groups.map(i=>(weekly?'weekly:':'manual:')+i);p.groupLabels=author?[]:p.groups.map(i=>(weekly?store.data.settings.weekly:store.data.settings).groupNames[i]||((s.language==='zh'?'关键词组 ':'Group ')+(i+1)));
+      p.groupRefs=p.groups.map(i=>(weekly?'weekly:':'manual:')+i);p.groupLabels=p.groups.map(i=>(weekly?store.data.settings.weekly:store.data.settings).groupNames[i]||((s.language==='zh'?'关键词组 ':'Group ')+(i+1)));
       if(weekly){p.weeklyRuns=[run.id];p.weeklyDeliveries=[{at:startedAt,week:F.weekKey(startedAt),runId:run.id}];}
       const result=C.upsert(store.data.papers,p);run.received++;if(result.added)run.added++;
       if(weekly){store.data.deliveryLedger.push(F.deliveryRecord(result.paper,run));run.delivered++;}
       if(!run.paperIds.includes(result.paper.id))run.paperIds.push(result.paper.id);store.save();changed();
     }};
-    const stats=await (author?P.searchAuthors(s,key,author,options):P.searchScholar(s,key,options));
-    run.pages=stats.pages;run.queries=stats.queries;run.capped=stats.capped;run.rejected+=stats.rejected||0;run.status=run.capped.length?'limited':'complete';
+    const stats=await P.searchSources(s,key,author,options);
+    run.sourceErrors=stats.sourceErrors;
+    run.pages=stats.pages;run.queries=stats.queries;run.capped=stats.capped;run.rejected+=stats.rejected||0;run.status=run.capped.length||stats.sourceErrors.length?'limited':'complete';
     if(due){store.data.settings.lastScheduleSuccess=due;store.data.settings.retryAfter=0;}
   }catch(e){run.status=controller.signal.aborted?'cancelled':'failed';run.error=controller.signal.aborted?'CANCELLED':e.message;if(due)store.data.settings.retryAfter=Date.now()+3600000;}
   finally{run.endedAt=Date.now();running=false;controller=null;progress=null;store.save();changed();if(weekly)notify(store.data.settings.language==='zh'?`每周推送：${run.delivered} 篇论文`:`Weekly digest: ${run.delivered} papers`);}
@@ -79,6 +96,8 @@ function handle(name,fn){ipcMain.handle(name,async(e,...args)=>{
 });}
 function wire(){
   handle('get-state',()=>snapshot());
+  handle('idea-delete',input=>{Ideas.deleteIdea(store.data.ideas,input);store.save();changed();return snapshot();});
+  handle('idea-save',input=>{const idea=Ideas.saveIdea(store.data.ideas,input);store.save();changed();return idea;});
   handle('chat-provider',provider=>{if(!['gpt','deepseek'].includes(provider))throw Error('INVALID_PROVIDER');if(aiRequests.size)throw Error('AI_BUSY');store.data.settings.chatProvider=provider;store.save();changed();return snapshot();});
   handle('chat-export',input=>ChatExport.exportChat({BrowserWindow,dialog,win,chats:store.data.chats,input,language:store.data.settings.language}));
   handle('favorite-upload',async()=>{const picked=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters:[{name:'PDF',extensions:['pdf']}]});if(picked.canceled)return false;const result={added:0,duplicates:0,failed:0};for(const file of picked.filePaths){try{const r=favorites.add(file);r.added?result.added++:result.duplicates++;}catch{result.failed++;}}changed();return result;});
@@ -90,16 +109,16 @@ function wire(){
     const sk=await encryptedSecret(input.serpapiKey||'');const dk=await encryptedSecret(input.deepseekKey||'');const gk=await encryptedSecret(input.gptKey||'');const admin=await encryptedSecret(input.gptAdminKey||'');if(admin)secrets.gptAdmin=admin;if(input.clearGptAdmin)delete secrets.gptAdmin;if(gk)secrets.gpt=gk;if(input.clearGpt)delete secrets.gpt;AI.configuration(input);if(sk)secrets.serpapi=sk;if(dk)secrets.deepseek=dk;
     if(input.clearSerpapi)delete secrets.serpapi;if(input.clearDeepseek)delete secrets.deepseek;delete secrets.openalex;
     if(!AI.MODELS.includes(input.deepseekModel))throw Error('INVALID_MODEL');
-    if(store.data.settings.scheduleEnabled&&(!secrets.serpapi||!C.queryPlan(weekly).length))throw Error('DISABLE_SCHEDULE_FIRST');
+    if(store.data.settings.scheduleEnabled&&!C.queryPlan(weekly).length)throw Error('DISABLE_SCHEDULE_FIRST');
     if(store.data.settings.scheduleEnabled&&(valid.scheduleDay!==store.data.settings.scheduleDay||valid.scheduleTime!==store.data.settings.scheduleTime))await schedule(true,valid);
     store.data.secrets=secrets;Object.assign(store.data.settings,valid,{weekly,deepseekModel:input.deepseekModel,aiProvider:input.aiProvider||'deepseek',gptModel:input.gptModel||'gpt-4.1'});store.save();changed();return true;});
   handle('rename-group',input=>{C.renameGroup(store.data,input);store.save();changed();return snapshot();});
   handle('workspace-panel',input=>{if(!input||!['inbox','weekly','all','saved'].includes(input.view)||typeof input.collapsed!=='boolean')throw Error('INVALID_PANEL');store.data.settings.panelsCollapsed||={};store.data.settings.panelsCollapsed[input.view]=input.collapsed;store.save();changed();return snapshot();});
   handle('language',language=>{store.data.settings.language=language==='en'?'en':'zh';store.save();changed();return true;});
-  handle('schedule',async enabled=>{if(enabled&&(!store.data.secrets.serpapi||!C.queryPlan(C.searchSettings(store.data.settings,true)).length))throw Error('SETUP_REQUIRED');return schedule(!!enabled);});
-  handle('run',()=>{if(running)throw Error('ALREADY_RUNNING');runSearch().catch(e=>send('error',e.message));return true;});
-  handle('run-weekly',()=>{if(running)throw Error('ALREADY_RUNNING');runSearch(null,null,true).catch(e=>send('error',e.message));return true;});
-  handle('author-search',input=>{if(running)throw Error('ALREADY_RUNNING');if(!input||typeof input.name!=='string'||typeof input.school!=='string'||!['first','corresponding','either'].includes(input.role)||!C.authorPairs(input).length)throw Error('INVALID_AUTHOR_SEARCH');const query={name:input.name.trim(),school:input.school.trim(),role:input.role};runSearch(null,query).catch(e=>send('error',e.message));return true;});
+  handle('schedule',async enabled=>{if(enabled&&!C.queryPlan(C.searchSettings(store.data.settings,true)).length)throw Error('SETUP_REQUIRED');return schedule(!!enabled);});
+  handle('run',filters=>{if(running)throw Error('ALREADY_RUNNING');runSearch(null,null,false,filters).catch(e=>send('error',e.message));return true;});
+  handle('run-weekly',filters=>{if(running)throw Error('ALREADY_RUNNING');runSearch(null,null,true,filters).catch(e=>send('error',e.message));return true;});
+  handle('author-search',input=>{if(running)throw Error('ALREADY_RUNNING');if(!input||typeof input.name!=='string'||typeof input.school!=='string'||!['first','corresponding','either'].includes(input.role)||!C.authorPairs(input).length)throw Error('INVALID_AUTHOR_SEARCH');const query={name:input.name.trim(),school:input.school.trim(),role:input.role};runSearch(null,query,false,input.filters).catch(e=>send('error',e.message));return true;});
   handle('test-serpapi',async input=>{const key=input?.key?.trim()||await secret('serpapi');return P.testSerpapi(key);});
   handle('open-external',url=>{const safe=C.safeURL(url);if(!safe)throw Error('INVALID_URL');return shell.openExternal(safe);});
   handle('cancel',()=>{controller?.abort();return true;});
@@ -160,11 +179,13 @@ function wire(){
   handle('export',async type=>{
     if(!['json','csv'].includes(type))throw Error('INVALID_FORMAT');
     const {canceled,filePath}=await dialog.showSaveDialog(win,{defaultPath:'PaperDesk-'+new Date().toISOString().slice(0,10)+'.'+type,filters:[{name:type.toUpperCase(),extensions:[type]}]});
-    if(canceled)return false;const content=type==='csv'?C.exportCSV(store.data.papers,store.data.settings.journals):JSON.stringify({version:1,papers:store.data.papers,chats:store.data.chats,favoritePapers:favorites.backup()},null,2);fs.writeFileSync(filePath,content);return true;
+    if(canceled)return false;const content=type==='csv'?C.exportCSV(store.data.papers,store.data.settings.journals):JSON.stringify({version:1,papers:store.data.papers,chats:store.data.chats,ideas:store.data.ideas,favoritePapers:favorites.backup()},null,2);fs.writeFileSync(filePath,content);return true;
   });
   handle('import',async()=>{if(running)throw Error('ALREADY_RUNNING');const {canceled,filePaths}=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'PaperDesk backup',extensions:['json']}]});if(canceled)return false;
     if(fs.statSync(filePaths[0]).size>700*1024*1024)throw Error('FILE_TOO_LARGE');const data=JSON.parse(fs.readFileSync(filePaths[0],'utf8'));if(data.version!==1||!Array.isArray(data.papers)||data.papers.length>50000)throw Error('INVALID_BACKUP');
+    const ideas=Ideas.importIdeas(store.data.ideas,data.ideas);
     const normalized=data.papers.map(C.normalizePaper);if(data.favoritePapers)favorites.restore(data.favoritePapers);for(const p of normalized)C.upsert(store.data.papers,p);
+    store.data.ideas=ideas;
     if(Array.isArray(data.chats))for(const c of data.chats.slice(0,5000)){if(typeof c.id!=='string'||!Array.isArray(c.messages)||store.data.chats.some(x=>x.id===c.id))continue;store.data.chats.push({id:C.text(c.id,100),title:C.text(c.title,80),createdAt:Number(c.createdAt)||Date.now(),updatedAt:Number(c.updatedAt)||Date.now(),messages:c.messages.slice(0,1000).filter(m=>['user','assistant'].includes(m.role)).map(m=>({id:crypto.randomUUID(),role:m.role,provider:['deepseek','gpt'].includes(m.provider)?m.provider:undefined,model:C.text(m.model,100),content:C.text(m.content,100000),status:m.role==='assistant'?(m.status==='complete'?'complete':'failed'):undefined,error:m.status==='complete'?undefined:'AI_INTERRUPTED'}))});}store.save();changed();return normalized.length;
   });
   handle('appearance',input=>{if(!input||!['light','dark'].includes(input.theme)||!Number.isInteger(input.fontSize)||input.fontSize<11||input.fontSize>20)throw Error('INVALID_APPEARANCE');store.data.settings.appearance={theme:input.theme,fontSize:input.fontSize};nativeTheme.themeSource=input.theme;store.save();changed();return snapshot();});

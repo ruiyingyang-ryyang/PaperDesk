@@ -22,7 +22,7 @@ function authorPairs({name='',school='',role='either'}={}){
   return names.map((name,i)=>({name,school:schools[i],role})).filter((p,i,all)=>all.findIndex(x=>identityText(x.name)===identityText(p.name)&&identityText(x.school)===identityText(p.school))===i);
 }
 function monthOnly(value){const s=String(value||'').slice(0,7);return /^\d{4}-(0[1-9]|1[0-2])$/.test(s)&&Number(s.slice(0,4))>=1500?s:'';}
-function defaults(){return {version:1,settings:{groups:[[],[],[]],groupNames:['','',''],journals:[],maxPages:50,language:'zh',enrich:true,scheduleEnabled:false,scheduleDay:5,scheduleTime:'08:00',scheduleEnabledAt:0,lastScheduleSuccess:0,authorName:'',authorSchool:'',authorRole:'either',yearFrom:null,yearTo:null,monthFrom:'',monthTo:'',deepseekModel:'deepseek-flash',aiProvider:'deepseek',gptModel:'gpt-4.1',writing:{journals:[],type:'期刊'},appearance:{theme:'light',fontSize:13},panelsCollapsed:{inbox:false,weekly:false,all:false,saved:false},weekly:{groups:[[],[],[]],groupNames:['','',''],journals:[],maxPages:50,authorName:'',authorSchool:'',authorRole:'either'}},papers:[],runs:[],chats:[],favoritePapers:[],gptUsage:[],deliveryLedger:[],secrets:{},dsAnalogyVersion:1};}
+function defaults(){return {version:1,settings:{groups:[[],[],[]],groupNames:['','',''],journals:[],maxPages:50,language:'zh',enrich:true,scheduleEnabled:false,scheduleDay:5,scheduleTime:'08:00',scheduleEnabledAt:0,lastScheduleSuccess:0,authorName:'',authorSchool:'',authorRole:'either',yearFrom:null,yearTo:null,monthFrom:'',monthTo:'',deepseekModel:'deepseek-flash',aiProvider:'deepseek',gptModel:'gpt-4.1',writing:{journals:[],type:'期刊'},appearance:{theme:'light',fontSize:13},panelsCollapsed:{inbox:false,weekly:false,all:false,saved:false},weekly:{groups:[[],[],[]],groupNames:['','',''],journals:[],maxPages:50,authorName:'',authorSchool:'',authorRole:'either'}},ideas:[],papers:[],runs:[],chats:[],favoritePapers:[],gptUsage:[],deliveryLedger:[],secrets:{},dsAnalogyVersion:1};}
 function safeURL(s) { try { const u = new URL(s); return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? u.href : ''; } catch { return ''; } }
 function doiFrom(s) { let d; try { d = decodeURIComponent(text(s)); } catch { d = text(s); } return (d.match(/10\.\d{4,9}\/[^\s?#<>]+/i)?.[0] || '').replace(/[.,;]+$/, '').toLowerCase(); }
 function validateSettings(input) {
@@ -160,7 +160,7 @@ class Store {
     s.monthFrom ??= s.yearFrom?s.yearFrom+'-01':'';s.monthTo ??= s.yearTo?s.yearTo+'-12':'';
     s.weekly.authorName ||= '';s.weekly.authorSchool ||= '';s.weekly.authorRole ||= 'either';
     s.enrich=true;
-    this.data.chats ||= [];this.data.favoritePapers ||= [];this.data.gptUsage ||= [];
+    this.data.ideas ||= [];this.data.chats ||= [];this.data.favoritePapers ||= [];this.data.gptUsage ||= [];
     for(const chat of this.data.chats) for(const m of chat.messages||[]) if(m.status==='pending'){m.status='failed';m.error='AI_INTERRUPTED';}
     for(const p of this.data.papers){p.abstractViews ||= {};p.groupLabels ||= [];p.weeklyRuns||=[];p.weeklyDeliveries||=[];p.authorDetails||=[];p.authorSearches||=[];const cleaned=cleanAbstract(p.abstract);if(cleaned!==p.abstract){p.abstract=cleaned;p.abstractViews={};p.abstractViewsSource='';}}
     if(!this.data.dsAnalogyVersion){for(const p of this.data.papers)delete p.abstractViews.ds;this.data.dsAnalogyVersion=1;}

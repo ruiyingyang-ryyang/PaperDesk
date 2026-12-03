@@ -82,7 +82,7 @@ async function enrichPaper(input,signal,fetcher=fetch) {
       p.topics=(w.keywords||[]).map(k=>k.display_name);p.sources=[...new Set([...p.sources,'OpenAlex'])];
     }catch(e){if(signal?.aborted)throw e;failures.push('OpenAlex: '+e.message);}
   }
-  if((!p.journal||!p.year||!p.abstract||!corresponding(p).length)&&p.url){
+  if((!p.journal||!p.year||!p.abstract||!p.keywords.length||!corresponding(p).length)&&p.url){
     try{
       const active=signal?AbortSignal.any([signal,AbortSignal.timeout(12000)]):AbortSignal.timeout(12000);
       const response=await fetcher(p.url,{signal:active,headers:{Accept:'text/html','User-Agent':'PaperDesk/1.2'}});
@@ -101,6 +101,9 @@ async function enrichPaper(input,signal,fetcher=fetch) {
       const w=await requestJSON('https://api.semanticscholar.org/graph/v1/paper/DOI:'+encodeURIComponent(p.doi)+'?fields=title,abstract,externalIds',signal,fetcher);
       if(doiFrom(w.externalIds?.DOI)===p.doi&&w.abstract){p.abstract=clean(w.abstract);p.sources=[...new Set([...p.sources,'Semantic Scholar'])];}
     }catch(e){if(signal?.aborted)throw e;failures.push('Abstract: '+e.message);}
+  }
+  if(input.sources?.includes('arXiv')&&input.publicationDate){
+    p.publicationDate=input.publicationDate;p.year=input.publicationDate.slice(0,4);
   }
   p.publicationMonth=monthOnly(p.publicationDate)||p.publicationMonth||'';p.abstract=cleanAbstract(p.abstract);p.metadataStatus=failures.length?'partial':(p.doi?'checked':'unmatched');p.metadataNote=failures.join('; ');return p;
 }
@@ -128,7 +131,7 @@ async function searchAuthor(settings,key,query,{signal,onPaper,onProgress,fetche
     const ids=authors.map(a=>a.id);const stats={queries:1,pages:0,received:0,capped:[],finished:0,rejected:0};
     for(let page=1;page<=settings.maxPages;page++){
       onProgress({phase:'search',query:1,total:1,page});const url=new URL('https://api.openalex.org/works');url.search=new URLSearchParams({filter:'authorships.author.id:'+ids.map(id=>id.split('/').at(-1)).join('|'),'per-page':'50',page:String(page),sort:'publication_date:desc'});
-      if(!settings.publicationWindow){const bounds=F.monthBounds(settings);let filter=url.searchParams.get('filter');if(bounds.start)filter+=',from_publication_date:'+bounds.start;if(bounds.end)filter+=',to_publication_date:'+bounds.end;url.searchParams.set('filter',filter);}
+      if(!settings.publicationWindow){const bounds=F.monthBounds(settings);if(settings.dateRange?.from&&(!bounds.start||bounds.start<settings.dateRange.from))bounds.start=settings.dateRange.from;if(settings.dateRange?.to&&(!bounds.end||bounds.end>settings.dateRange.to))bounds.end=settings.dateRange.to;let filter=url.searchParams.get('filter');if(bounds.start)filter+=',from_publication_date:'+bounds.start;if(bounds.end)filter+=',to_publication_date:'+bounds.end;url.searchParams.set('filter',filter);}
       if(settings.publicationWindow){const last=new Date(settings.publicationWindow.end+'T12:00:00');last.setDate(last.getDate()-1);url.searchParams.set('filter',url.searchParams.get('filter')+',from_publication_date:'+settings.publicationWindow.start+',to_publication_date:'+F.localDate(last));}
       const data=await requestJSON(url,signal,fetcher);if(!Array.isArray(data.results))throw Error('INVALID_RESPONSE');stats.pages++;
       for(const work of data.results){const p=fromOpenAlex(work);if(settings.journals.length&&!settings.journals.some(j=>norm(j)===norm(p.journal)))continue;if(matchesAuthor(p,query)){p.authorSearches=[query];await onPaper(p);stats.received++;}else rejected++;}
@@ -150,4 +153,29 @@ async function testSerpapi(key,{fetcher=fetch}={}){
   return {remaining:Number(account.total_searches_left)};
 }
 async function searchAuthors(settings,key,query,options){const pairs=authorPairs(query),seen=new Set(),combined={queries:0,pages:0,received:0,capped:[],finished:0,rejected:0};if(!pairs.length)throw Error('INVALID_AUTHOR_SEARCH');for(let i=0;i<pairs.length;i++){options.signal?.throwIfAborted();const stats=await searchAuthor(settings,key,pairs[i],{...options,onProgress:p=>options.onProgress({...p,author:i+1,authors:pairs.length}),onPaper:async p=>{const identity=p.doi||p.id;if(seen.has(identity))return;seen.add(identity);p.authorSearches=[query];await options.onPaper(p);combined.received++;}});for(const k of ['queries','pages','finished','rejected'])combined[k]+=stats[k]||0;combined.capped.push(...stats.capped);}return combined;}
-module.exports={requestJSON,searchScholar,enrichPaper,reconstructAbstract,matchesAuthor,fromOpenAlex,searchAuthor,searchAuthors,testSerpapi};
+async function searchSources(settings,key,author,options) {
+  const {searchArxiv}=require('./arxiv.cjs');
+  const sources=[];
+  if (author) sources.push(['OpenAlex / Scholar', callbacks=>searchAuthors(settings,key,author,callbacks)]);
+  else if (key) sources.push(['Scholar', callbacks=>searchScholar(settings,key,callbacks)]);
+  sources.push(['arXiv', callbacks=>searchArxiv(settings,author,callbacks)]);
+  const combined={queries:0,pages:0,finished:0,rejected:0,capped:[],sourceErrors:[]};
+  let successes=0, paperError;
+  const callbacks={...options,onPaper:async paper=>{
+    try {await options.onPaper(paper);} catch(error) {paperError=error;throw error;}
+  }};
+  for (const [name,search] of sources) {
+    try {
+      const result=await search(callbacks);
+      for (const field of ['queries','pages','finished','rejected']) combined[field]+=result[field]||0;
+      combined.capped.push(...result.capped);
+      successes++;
+    } catch(error) {
+      if (options.signal?.aborted || error===paperError) throw error;
+      combined.sourceErrors.push(name+' · '+error.message);
+    }
+  }
+  if (!successes) throw Error(combined.sourceErrors.join(' / '));
+  return combined;
+}
+module.exports={searchSources,requestJSON,searchScholar,enrichPaper,reconstructAbstract,matchesAuthor,fromOpenAlex,searchAuthor,searchAuthors,testSerpapi};

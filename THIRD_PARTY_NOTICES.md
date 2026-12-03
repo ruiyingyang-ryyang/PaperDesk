@@ -18,3 +18,5 @@ PaperDesk 的原创代码采用根目录 MIT 许可证。以下资源保留各�
 ## PDF.js
 
 PDF.js 6.5.438 by Mozilla and contributors is distributed under Apache-2.0. The local compatibility build, CMaps, standard fonts and image decoding resources are included in `assets/vendor/pdfjs/`. See its `LICENSE` and the license files in `cmaps/`, `standard_fonts/` and `wasm/` for component notices.
+
+- sax 1.6.1 (Atom XML parser), Blue Oak Model License 1.0.0. See `assets/vendor/sax/LICENSE.md`.

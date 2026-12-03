@@ -3,6 +3,9 @@ Unicode true
 !ifndef APP_VERSION
 !error "APP_VERSION must be supplied by build-portable.cjs"
 !endif
+!ifndef APP_BUILD
+!error "APP_BUILD must identify the packaged application"
+!endif
 Name "PaperDesk"
 OutFile "..\release\PaperDesk-Windows-x64-Portable.exe"
 RequestExecutionLevel user
@@ -23,7 +26,7 @@ Function .onInit
 FunctionEnd
 
 Section "Run"
-  StrCpy $INSTDIR "$LOCALAPPDATA\PaperDeskPortable\${APP_VERSION}"
+  StrCpy $INSTDIR "$LOCALAPPDATA\PaperDeskPortable\${APP_VERSION}\${APP_BUILD}"
   IfFileExists "$INSTDIR\.ready" launch extract
   extract:
     SetOutPath "$INSTDIR"

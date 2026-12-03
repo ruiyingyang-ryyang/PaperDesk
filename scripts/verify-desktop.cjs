@@ -82,7 +82,7 @@ async function idle(){await page.waitForFunction(async()=>!(await window.desk.ca
   const s=await page.evaluate(()=>window.desk.call('get-state'));const p=s.papers.find(p=>p.title.startsWith('Weekly verified'));assert(p.weeklyRuns.length);assert.equal(p.year,'2026');assert.equal(p.journal,'Journal of Lightwave Technology');assert(p.authors.some(a=>a.corresponding&&a.name==='Ming Li'));assert.equal(p.metadataStatus,'checked');
  });await shot('06-weekly-results');
  await check('author name/university search filters explicit first or corresponding author roles',async()=>{
-  await page.click('.nav[data-view="inbox"]');await page.click('.author-search summary');await page.fill('#author-name','Ming Li');await page.fill('#author-school','Test University');await page.selectOption('#author-role','either');await page.click('[data-action="author-search"]');await idle();
+  await page.click('.nav[data-view="settings"]');await page.fill('#settings-author-name','Ming Li');await page.fill('#settings-author-school','Test University');await page.selectOption('#settings-author-role','either');await page.click('[data-action="save-settings"]');await page.click('.nav[data-view="inbox"]');await page.click('[data-action="run"]');await idle();
   const s=await page.evaluate(()=>window.desk.call('get-state'));const papers=s.papers.filter(p=>p.authorSearches?.length);assert.equal(papers.length,2);assert(papers.every(p=>p.authors.some(a=>a.first||a.corresponding)));assert.equal(s.runs[0].rejected,1);assert.equal(await page.locator('.paper-card').count(),2);
  });await shot('07-author-search');
  await check('half-screen and small windows keep summaries left and details right without overflow',async()=>{

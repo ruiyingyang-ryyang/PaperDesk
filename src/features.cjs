@@ -6,7 +6,7 @@ function localDate(value){const d=new Date(value);return [d.getFullYear(),String
 function weeklyWindow(value=Date.now()){const d=new Date(value);d.setHours(0,0,0,0);const end=localDate(d);d.setDate(d.getDate()-7);return {start:localDate(d),end};}
 function weekKey(value){const d=new Date(value);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return localDate(d);}
 function publicationInWindow(p,window){const day=dateOnly(p.publicationDate);return !!day&&day>=window.start&&day<window.end;}
-function inYearRange(p,s){const year=Number(p.year);return (!s.yearFrom&&!s.yearTo)||Number.isInteger(year)&&year>0&&(!s.yearFrom||year>=s.yearFrom)&&(!s.yearTo||year<=s.yearTo);}
+function inYearRange(p,s){const year=Number(p.year || dateOnly(p.publicationDate).slice(0,4));return (!s.yearFrom&&!s.yearTo)||Number.isInteger(year)&&year>0&&(!s.yearFrom||year>=s.yearFrom)&&(!s.yearTo||year<=s.yearTo);}
 function inPublicationRange(p,s){if(!s.monthFrom&&!s.monthTo)return inYearRange(p,s);const month=monthOnly(p.publicationMonth||p.publicationDate);return !!month&&(!s.monthFrom||month>=s.monthFrom)&&(!s.monthTo||month<=s.monthTo);}
 function monthBounds(s){const from=s.monthFrom|| (s.yearFrom?s.yearFrom+'-01':''),to=s.monthTo||(s.yearTo?s.yearTo+'-12':'');let end='';if(to){const [year,month]=to.split('-').map(Number);end=to+'-'+new Date(Date.UTC(year,month,0)).getUTCDate();}return {start:from?from+'-01':'',end};}
 function samePaper(a,b){if(a.doi&&b.doi)return a.doi===b.doi;return norm(a.title)===norm(b.title)&&(!a.journal||!b.journal||norm(a.journal)===norm(b.journal))&&(!a.year||!b.year||a.year===b.year);}

@@ -15,11 +15,11 @@ test('UI: quick export options, independent provider and reading position surviv
 test('UI: favorite-paper tags, important titles and editing controls work in the collection',async()=>{const f=await fixture();try{
  f.state.favoritePapers=[{id:'a'.repeat(64),title:'Topic paper',tag:'topic',important:true,highlights:[]},{id:'b'.repeat(64),title:'Writing paper',tag:'writing',important:false,highlights:[]}];f.push();await f.click('[data-view="favorites"]');assert.equal(f.w.document.querySelectorAll('.favorite-card').length,2);assert(f.q('.favorite-title.is-important'));await f.change('#favorite-tag-filter','writing');assert.equal(f.w.document.querySelectorAll('.favorite-card').length,1);assert(f.q('.favorite-card').textContent.includes('Writing paper'));await f.click('.favorite-card');f.input('#favorite-title','Important writing paper');f.q('#favorite-important').checked=true;await f.click('[data-action="favorite-save"]');assert.equal(f.state.favoritePapers[1].title,'Important writing paper');assert.equal(f.state.favoritePapers[1].important,true);
  }finally{f.dom.window.close();}});
-async function fixture(){const dom=new JSDOM('<html><body><div id="app"></div><div id="toast"></div></body></html>',{runScripts:'outside-only'});const w=dom.window;const listeners={};const calls=[];const state={settings:{groups:[[],[],[]],journals:[],maxPages:50,language:'zh',enrich:true,scheduleEnabled:false},papers:[],runs:[],hasSerpKey:false,hasDeepseekKey:false,running:false,nextRun:Date.now(),timezone:'Asia/Shanghai'};w.desk={on:(n,f)=>listeners[n]=f,call:async(n,...args)=>{calls.push([n,...args]);if(n==='get-state')return structuredClone(state);if(n==='rename-group'){state.settings.weekly||=structuredClone(C.defaults().settings.weekly);C.renameGroup(state,args[0]);listeners.state?.(structuredClone(state));return structuredClone(state);}if(n==='workspace-panel'){state.settings.panelsCollapsed||={};state.settings.panelsCollapsed[args[0].view]=args[0].collapsed;listeners.state?.(structuredClone(state));return structuredClone(state);}if(n==='chat-provider'){state.settings.chatProvider=args[0];return structuredClone(state);}if(n==='favorite-update'){Object.assign(state.favoritePapers.find(p=>p.id===args[0].id),args[0]);return structuredClone(state);}if(n==='language'){state.settings.language=args[0];listeners.state?.(structuredClone(state));}if(n==='paper-update'){Object.assign(state.papers.find(p=>p.id===args[0].id),args[0]);listeners.state?.(structuredClone(state));}if(n==='save-settings'){Object.assign(state.settings,args[0]);listeners.state?.(structuredClone(state));}return true;}};w.eval(fs.readFileSync(require.resolve('../src/controls.js'),'utf8') + fs.readFileSync(require.resolve('../src/workspace.js'),'utf8') + fs.readFileSync(require.resolve('../src/v101.js'),'utf8') + fs.readFileSync(require.resolve('../src/dialogs.js'),'utf8') + fs.readFileSync(require.resolve('../src/ui.js'),'utf8'));await settle();const q=s=>w.document.querySelector(s);const click=async s=>{assert(q(s),'missing selector '+s);q(s).click();await settle();};const input=(s,v)=>{q(s).value=v;q(s).dispatchEvent(new w.Event('input',{bubbles:true}));};const change=async(s,v)=>{q(s).value=v;q(s).dispatchEvent(new w.Event('change',{bubbles:true}));await settle();};return {dom,w,q,click,input,change,calls,state,push:()=>listeners.state(structuredClone(state))};}
+async function fixture(){const dom=new JSDOM('<html><body><div id="app"></div><div id="toast"></div></body></html>',{runScripts:'outside-only'});const w=dom.window;const listeners={};const calls=[];const state={settings:{groups:[[],[],[]],journals:[],maxPages:50,language:'zh',enrich:true,scheduleEnabled:false},papers:[],runs:[],hasSerpKey:false,hasDeepseekKey:false,running:false,nextRun:Date.now(),timezone:'Asia/Shanghai'};w.desk={on:(n,f)=>listeners[n]=f,call:async(n,...args)=>{calls.push([n,...args]);if(n==='get-state')return structuredClone(state);if(n==='idea-delete'){require('../src/ideas.cjs').deleteIdea(state.ideas,args[0]);listeners.state?.(structuredClone(state));return structuredClone(state);}if(n==='idea-save'){state.ideas||=[];return require('../src/ideas.cjs').saveIdea(state.ideas,args[0]);}if(n==='rename-group'){state.settings.weekly||=structuredClone(C.defaults().settings.weekly);C.renameGroup(state,args[0]);listeners.state?.(structuredClone(state));return structuredClone(state);}if(n==='workspace-panel'){state.settings.panelsCollapsed||={};state.settings.panelsCollapsed[args[0].view]=args[0].collapsed;listeners.state?.(structuredClone(state));return structuredClone(state);}if(n==='chat-provider'){state.settings.chatProvider=args[0];return structuredClone(state);}if(n==='favorite-update'){Object.assign(state.favoritePapers.find(p=>p.id===args[0].id),args[0]);return structuredClone(state);}if(n==='language'){state.settings.language=args[0];listeners.state?.(structuredClone(state));}if(n==='paper-update'){Object.assign(state.papers.find(p=>p.id===args[0].id),args[0]);listeners.state?.(structuredClone(state));}if(n==='save-settings'){Object.assign(state.settings,args[0]);listeners.state?.(structuredClone(state));}return true;}};w.eval(fs.readFileSync(require.resolve('../src/controls.js'),'utf8') + fs.readFileSync(require.resolve('../src/paper-filters.js'),'utf8') + fs.readFileSync(require.resolve('../src/workspace.js'),'utf8') + fs.readFileSync(require.resolve('../src/v101.js'),'utf8') + fs.readFileSync(require.resolve('../src/dialogs.js'),'utf8') + fs.readFileSync(require.resolve('../src/ui.js'),'utf8'));await settle();const q=s=>w.document.querySelector(s);const click=async s=>{assert(q(s),'missing selector '+s);q(s).click();await settle();};const input=(s,v)=>{q(s).value=v;q(s).dispatchEvent(new w.Event('input',{bubbles:true}));};const change=async(s,v)=>{q(s).value=v;q(s).dispatchEvent(new w.Event('change',{bubbles:true}));await settle();};return {dom,w,q,click,input,change,calls,state,push:()=>listeners.state(structuredClone(state))};}
 test('UI: language switch, settings draft and cost estimate',async()=>{const f=await fixture();try{assert(f.w.document.body.textContent.includes('下一篇值得读'));await f.click('[data-action="language"]');assert(f.w.document.body.textContent.includes('Your next discovery'));await f.click('[data-view="settings"]');f.input('#group-0','model predictive control, valve');f.input('#journals','Nature\nScience');assert.equal(f.q('#cost').textContent,'200');f.input('#group-1','VALVE');assert.equal(f.q('#cost').textContent,'200');f.input('#serpapi-key','test-only');await f.click('[data-action="language"]');assert.equal(f.q('#serpapi-key').value,'test-only');await f.click('[data-action="save-settings"]');assert.deepEqual(Array.from(f.calls.find(x=>x[0]==='save-settings')[1].groups[0]),['model predictive control','valve']);}finally{f.dom.window.close();}});
 test('UI: author searches reject missing or mismatched institutions and save paired manual/weekly settings',async()=>{const f=await fixture();try{
- f.state.hasSerpKey=true;f.push();f.input('#author-name','Ming Li');await f.click('[data-action="author-search"]');assert(!f.calls.some(c=>c[0]==='author-search'));assert(f.q('#toast').textContent.includes('对应机构'));
- f.input('#author-school','University A');await f.click('[data-action="author-search"]');assert.equal(f.calls.filter(c=>c[0]==='author-search').length,1);
+ assert(!f.q('#author-name'));assert(!f.q('[data-action="author-search"]'));assert.match(f.q('.settings-hint').textContent,/检索设置/);
+
  await f.click('[data-view="settings"]');assert(f.q('.author-config .help').textContent.includes('一一对应'));assert(f.q('.settings-grid').textContent.includes('任意一个'));
  f.input('#settings-author-name','Ming Li; Alice Chen');f.input('#settings-author-school','University A');await f.click('[data-action="save-settings"]');assert(!f.calls.some(c=>c[0]==='save-settings'));
  f.input('#settings-author-school','University A; University A');await f.click('[data-action="save-settings"]');assert.equal(f.calls.filter(c=>c[0]==='save-settings').length,1);
@@ -29,7 +29,7 @@ test('UI: author searches reject missing or mismatched institutions and save pai
  }finally{f.dom.window.close();}});
 test('UI: old author query associations cannot display papers with the wrong institution',async()=>{const f=await fixture();try{
  const query={name:'Ming Li',school:'University A',role:'first'};f.state.hasSerpKey=true;f.state.papers=['University A','University A Hospital','University B'].map((school,i)=>C.normalizePaper({title:'Cached '+i,authors:[{name:'Ming Li',first:true}],authorDetails:[{name:'Ming Li',affiliations:[school]}],authorSearches:[query]}));f.push();assert.equal(f.w.document.querySelectorAll('.paper-card').length,3);
- f.input('#author-name','  Ming Li  ');f.input('#author-school',' University A ');await f.change('#author-role','first');await f.click('[data-action="author-search"]');assert.equal(f.w.document.querySelectorAll('.paper-card').length,1);assert(f.q('.paper-card').textContent.includes('Cached 0'));
+ Object.assign(f.state.settings,{authorName:'  Ming Li  ',authorSchool:' University A ',authorRole:'first'});f.push();await f.click('[data-action="run"]');assert.equal(f.w.document.querySelectorAll('.paper-card').length,1);assert(f.q('.paper-card').textContent.includes('Cached 0'));
  }finally{f.dom.window.close();}});
 test('UI: author/tag filters, highlights, persisted star and tag actions',async()=>{const f=await fixture();try{f.state.papers=[C.normalizePaper({title:'Test A',journal:'Nature',authors:[{name:'Alice'},{name:'Bob',corresponding:true}],starred:true,tags:['one']}),C.normalizePaper({title:'Test B',authors:['Carol'],starred:true,tags:['two']})];f.state.settings.journals=['Nature'];f.push();await f.click('[data-view="saved"]');assert.equal(f.w.document.querySelectorAll('.paper-card').length,2);await f.change('#author-filter','Bob');assert.equal(f.w.document.querySelectorAll('.paper-card').length,1);await f.click('.paper-card');assert.equal(f.q('.detail .author.first').textContent,'Alice');assert.equal(f.q('.detail .author.corresponding').textContent,'Bob ✉');f.input('#tags-input','research, valve');await f.click('[data-action="tags-save"]');assert.deepEqual(Array.from(f.state.papers[0].tags),['research','valve']);await f.click('.paper-card .star');assert.equal(f.state.papers[0].starred,false);}finally{f.dom.window.close();}});
 test('UI: untrusted article text is escaped and unknown correspondence stays unknown',async()=>{const f=await fixture();try{f.state.papers=[C.normalizePaper({title:'Untrusted title',authors:['Alice','Bob'],snippet:'safe'})];f.state.papers[0].title='<img src=x onerror="alert(1)">';f.push();assert.equal(f.w.document.querySelectorAll('.paper-title img, .detail img').length,0);await f.click('.paper-card');assert.equal(f.w.document.querySelectorAll('.author.corresponding').length,0);assert(f.q('.detail').textContent.includes('来源未提供'));}finally{f.dom.window.close();}});
@@ -43,8 +43,11 @@ test('UI: GPT settings survive navigation and writing sends source and multiple 
  await f.click('[data-view="settings"]');f.input('#gpt-key','test-only');f.input('#gpt-model','gpt-4.1');await f.change('#ai-provider','gpt');await f.click('[data-action="save-settings"]');const config=f.calls.find(x=>x[0]==='save-settings')[1];assert.equal(config.aiProvider,'gpt');assert.equal(config.gptKey,'test-only');
  f.state.hasGptKey=true;f.push();await f.click('[data-view="writing"]');assert(f.q('.workspace-label').textContent);f.input('#writing-original','Source text.');f.input('#writing-journals','Nature Photonics; Science');await f.change('#writing-type','期刊');await f.click('[data-view="inbox"]');await f.click('[data-view="writing"]');assert.equal(f.q('#writing-original').value,'Source text.');await f.click('[data-action="writing-generate"]');const request=f.calls.find(x=>x[0]==='writing-generate')[1];assert.deepEqual(Array.from(request.journals),['Nature Photonics','Science']);assert.equal(request.original,'Source text.');assert.equal(request.type,'期刊');
  }finally{f.dom.window.close();}});
-test('UI: read unstarred papers hide after closing while stars stay visible and label is AI',async()=>{const f=await fixture();try{
- f.state.papers=[C.normalizePaper({title:'Read hidden',read:true}),C.normalizePaper({title:'Read starred',read:true,starred:true}),C.normalizePaper({title:'Unread visible',abstract:'Full abstract'})];f.push();assert.equal(f.w.document.querySelectorAll('.paper-card').length,2);const id=f.state.papers[2].id;await f.click('.paper-card[data-id="'+id+'"]');assert.equal(f.q('[data-mode="ds"]').textContent,'AI');assert(f.q('.detail.is-selected'));await f.click('[data-action="detail-close"]');assert.equal(f.w.document.querySelectorAll('.paper-card').length,1);assert(f.q('.paper-card').textContent.includes('Read starred'));
+test('UI: opening a paper hides it immediately, keeps its reader open and can restore starred or unstarred reads',async()=>{const f=await fixture();try{
+ f.state.papers=[C.normalizePaper({title:'Read hidden',read:true}),C.normalizePaper({title:'Read starred',read:true,starred:true}),C.normalizePaper({title:'Unread visible',abstract:'Full abstract'})];f.push();assert.equal(f.w.document.querySelectorAll('.paper-card').length,1);const id=f.state.papers[2].id;await f.click('.paper-card[data-id="'+id+'"]');assert.equal(f.q('[data-mode="ds"]').textContent,'AI');assert(f.q('.detail.is-selected'));await f.click('[data-action="detail-close"]');assert.equal(f.w.document.querySelectorAll('.paper-card').length,0);
+ await f.click('[data-action="show-read"]');assert.equal(f.w.document.querySelectorAll('.paper-card').length,3);
+ await f.click('.paper-card[data-id="'+id+'"]');await f.click('[data-action="mark-unread"]');await f.click('[data-action="show-read"]');
+ assert.equal(f.w.document.querySelectorAll('.paper-card').length,1);assert.equal(f.q('.paper-card').dataset.id,id);
  }finally{f.dom.window.close();}});
 
 test('UI: writing has three native types, removable multi-select presets and a scoped provider',async()=>{const f=await fixture();try{
@@ -66,7 +69,7 @@ test('UI: writing has three actions, sends the selected mode and language and pr
  f.input('#writing-original','原文数据为 99%。');await f.change('#writing-target','zh');
  for(const mode of ['polish','translate','polish-translate']){await f.click('[data-action="writing-generate"][data-mode="'+mode+'"]');const r=f.calls.filter(c=>c[0]==='writing-generate').at(-1)[1];assert.equal(r.mode,mode);assert.equal(r.targetLanguage,'zh');assert.equal(r.original,'原文数据为 99%。');}
  await f.click('[data-view="inbox"]');await f.click('[data-view="writing"]');assert.equal(f.q('#writing-original').value,'原文数据为 99%。');assert.equal(f.q('#writing-target').value,'zh');
- assert.equal(f.w.document.querySelectorAll('.sidebar-group').length,3);assert.deepEqual(Array.from(f.w.document.querySelectorAll('.sidebar-group')).map(g=>g.querySelectorAll('.nav').length),[3,1,3]);assert.equal(f.w.document.querySelectorAll('.sidebar-links .nav').length,3);
+ assert.equal(f.w.document.querySelectorAll('.sidebar-group').length,3);assert.deepEqual(Array.from(f.w.document.querySelectorAll('.sidebar-group')).map(g=>g.querySelectorAll('.nav').length),[4,1,3]);assert.equal(f.w.document.querySelectorAll('.sidebar-links .nav').length,3);
  }finally{f.dom.window.close();}});
 
 test('UI: selected writing action follows each click while pending and after success or failure',async()=>{const f=await fixture();try{
@@ -114,3 +117,53 @@ test('UI: past questions search finds renamed and follow-up question text withou
  await f.click('[data-action="language"]');assert.equal(f.q('#chat-search').value,'安全显示');assert.equal(f.q('#chat-search').getAttribute('aria-label'),'Search past questions');
  await f.click('[data-view="inbox"]');await f.click('[data-view="quick"]');assert.equal(f.q('#chat-search').value,'安全显示');
  }finally{f.dom.window.close();}});
+
+test('UI: selected group and inclusive dates filter old papers and pass through the search button', async()=>{
+ const f=await fixture();
+ try {
+  f.state.settings.groups=[['comb'],['lens'],[]];
+  f.state.papers=[
+   C.normalizePaper({title:'Published on cutoff',keywords:['comb'],publicationDate:'2024-02-29'}),
+   C.normalizePaper({title:'Unrelated',abstract:'comb',groups:[0],publicationDate:'2024-02-29'}),
+   C.normalizePaper({title:'Comb later',publicationDate:'2024-03-01'})];
+  f.push();await f.change('#group-filter','manual:0');
+  for (const bound of ['from','to']) {
+    await f.click('#publication-'+bound+'-trigger');await f.change('#date-picker-year','2024');await f.change('#date-picker-month','2');
+    await f.click('[data-action="date-pick-day"][data-day="29"]');await f.click('[data-action="apply-date"]');
+    assert.equal(f.q('#publication-'+bound+'-trigger span').textContent,'2024-02-29');
+  }
+  await f.click('#publication-to-trigger');await f.click('[data-action="date-pick-day"][data-day="28"]');await f.click('[data-action="apply-date"]');
+  assert(f.q('.date-picker-modal'));assert.equal(f.q('#publication-to').value,'2024-02-29');await f.click('[data-action="modal-close"]');
+  assert.equal(f.w.document.querySelectorAll('.paper-card').length,1);assert.match(f.q('.paper-card').textContent,/Published on cutoff/);
+  await f.click('[data-action="run"]');
+  const filters=f.calls.find(([name])=>name==='run')[1];assert.equal(filters.group,0);assert.equal(filters.to,'2024-02-29');
+ } finally{f.dom.window.close();}
+});
+test('UI: ideas can be created and edited via the sidebar', async()=>{
+ const f=await fixture();
+ try {
+  await f.click('[data-view="ideas"]');f.input('#idea-body','A new idea');await f.click('[data-action="idea-save"]');
+  await f.click('[data-action="idea-edit"]');assert.equal(f.q('#idea-body').value,'A new idea');
+  f.input('#idea-body','Revised idea');await f.click('[data-action="idea-save"]');
+  assert.equal(f.state.ideas.length,1);assert.equal(f.state.ideas[0].body,'Revised idea');assert.match(f.q('.view-ideas').textContent,/Revised idea/);
+  await f.click('[data-action="idea-delete"]');assert.match(f.q('.idea-preview').textContent,/Revised idea/);
+  await f.click('.modal-actions [data-action="modal-close"]');assert.equal(f.state.ideas.length,1);
+  await f.click('[data-action="idea-edit"]');await f.click('[data-action="idea-delete"]');await f.click('[data-action="idea-delete-confirm"]');
+  assert.equal(f.state.ideas.length,0);assert.equal(f.q('#idea-body').value,'');assert(!f.q('[data-action="idea-edit"]'));
+ } finally{f.dom.window.close();}
+});
+
+test('read visibility buttons describe their next action and remain available with the tools collapsed',async()=>{
+ const f=await fixture();
+ try{
+  f.state.papers=[C.normalizePaper({title:'Read item',read:true,weeklyRuns:['r'],weeklyDeliveries:[{at:Date.now(),week:'2026-12-01',runId:'r'}]})];f.push();
+  for(const view of ['inbox','weekly']){
+   await f.click('.nav[data-view="'+view+'"]');
+   const read=()=>f.q('.page-heading .research-actions [data-action="show-read"]');
+   assert.equal(read().textContent,'显示已读');assert.equal(read().getAttribute('aria-pressed'),'false');assert(!f.q('.paper-card'));
+   await f.click('[data-action="toggle-tools"]');assert(f.q('#research-tools').hidden);
+   await f.click('[data-action="show-read"]');assert.equal(read().textContent,'隐藏已读');assert.equal(read().getAttribute('aria-pressed'),'true');assert(f.q('.paper-card'));
+   await f.click('[data-action="show-read"]');assert.equal(read().textContent,'显示已读');assert(!f.q('.paper-card'));
+  }
+ }finally{f.dom.window.close();}
+});
