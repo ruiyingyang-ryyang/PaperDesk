@@ -1,6 +1,6 @@
 # 维护与发布指南
 
-v1.0.3 沿用标签发布流程：推送 `main` 和 `v1.0.3` 标签后，Windows 工作流运行检查、构建安装版 / 免安装版 / 完整 ZIP，生成校验值并使用 `docs/releases/v1.0.3.md` 发布更新说明。
+v1.0.4 沿用标签发布流程：将版本号更新推送到 `main` 后，Windows 工作流运行检查、构建安装版 / 免安装版 / 完整 ZIP，生成校验值并使用 `docs/releases/v1.0.4.md` 发布更新说明。
 
 [项目仓库](https://github.com/ruiyingyang-ryyang/PaperDesk) · [发布页](https://github.com/ruiyingyang-ryyang/PaperDesk/releases) · [返回主页](../README.md)
 
@@ -10,7 +10,7 @@ v1.0.3 沿用标签发布流程：推送 `main` 和 `v1.0.3` 标签后，Windows
 
 - 安装版：`PaperDesk-Windows-x64-Setup.exe`。
 - 免安装启动版：`PaperDesk-Windows-x64-Portable.exe`，首次运行自动解压至本机缓存。
-- 完整 ZIP：`PaperDesk-Windows11-x64-v1.0.3.zip`，解压全部文件后运行 `PaperDesk.exe`。
+- 完整 ZIP：`PaperDesk-Windows11-x64-v1.0.4.zip`，解压全部文件后运行 `PaperDesk.exe`。
 - 校验文件：`SHA256SUMS.txt`，记录上述发行文件的 SHA-256。
 
 发行文件作为 Release 附件上传，不放入 Git 源码提交。第三方声明与许可证必须随源码和打包资源保留。

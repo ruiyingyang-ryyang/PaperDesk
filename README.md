@@ -5,6 +5,10 @@
   <p><a href="https://github.com/ruiyingyang-ryyang/PaperDesk/releases/latest">下载软件</a> · <a href="docs/使用指南.md">使用指南</a> · <a href="https://github.com/ruiyingyang-ryyang/PaperDesk/issues">问题反馈</a></p>
 </div>
 
+## V1.0.4 更新
+
+在「论文筛选」「每周推送」「全部论文」中向下滚动后，点击论文会保留列表的滚动位置。论文自动标为已读、摘要加载完成或关闭详情后，可从原处继续浏览。详见 [V1.0.4 更新说明](docs/releases/v1.0.4.md)。
+
 ## v1.0.3 更新
 
 新增侧栏研究想法（记录、编辑、删除）和 arXiv 检索。两页共用日期选择器，页首通过按钮切换已读可见性。论文筛选可选关键词组及起止日期，按标题或论文关键词核验；多个作者条件取并集。打开论文后仍可继续阅读，并可通过「显示已读」找回。详见 [v1.0.3 更新说明](docs/releases/v1.0.3.md)。
@@ -39,13 +43,13 @@ V1.0.1 在 V1.0.0 基础上新增常用论文、对话导出、对话内接口�
 
 | 使用方式 | 下载文件 | 启动方法 |
 | --- | --- | --- |
-| 免安装启动版 | [PaperDesk-Windows-x64-Portable.exe](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.3/PaperDesk-Windows-x64-Portable.exe) | 双击 EXE；首次运行自动解压运行文件，之后直接启动 |
-| 安装版 | [PaperDesk-Windows-x64-Setup.exe](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.3/PaperDesk-Windows-x64-Setup.exe) | 双击安装包，静默安装完成后自动启动 |
-| 免安装完整 ZIP | [PaperDesk-Windows11-x64-v1.0.3.zip](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.3/PaperDesk-Windows11-x64-v1.0.3.zip) | 解压全部文件后双击 PaperDesk.exe |
+| 免安装启动版 | [PaperDesk-Windows-x64-Portable.exe](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.4/PaperDesk-Windows-x64-Portable.exe) | 双击 EXE；首次运行自动解压运行文件，之后直接启动 |
+| 安装版 | [PaperDesk-Windows-x64-Setup.exe](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.4/PaperDesk-Windows-x64-Setup.exe) | 双击安装包，静默安装完成后自动启动 |
+| 免安装完整 ZIP | [PaperDesk-Windows11-x64-v1.0.4.zip](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.4/PaperDesk-Windows11-x64-v1.0.4.zip) | 解压全部文件后双击 PaperDesk.exe |
 
 更新前请从系统托盘退出旧版；已有研究库、常用论文与 API 设置继续使用。
 
-[全部版本](https://github.com/ruiyingyang-ryyang/PaperDesk/releases) · [v1.0.3 文件校验值](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.3/SHA256SUMS.txt)
+[全部版本](https://github.com/ruiyingyang-ryyang/PaperDesk/releases) · [v1.0.4 文件校验值](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.4/SHA256SUMS.txt)
 
 首次打开可以浏览界面。需要联网的功能，请准备自己的 API 密钥，再到应用的“检索设置”保存：
 
@@ -85,7 +89,7 @@ V1.0.1 在 V1.0.0 基础上新增常用论文、对话导出、对话内接口�
 - 论文、收藏、设置与对话默认保存在 `%APPDATA%\PaperDesk`；API 密钥由当前 Windows 用户的安全存储加密保护。
 - 使用 AI 时，提问、相关摘要或写作文本会发送给所选服务商；检索时会向相应服务发送检索条件。
 - JSON 备份排除密钥存储。分享备份前，请检查自己在正文或标签中填写的内容。
-- 免安装 EXE 的运行文件缓存在 `%LOCALAPPDATA%\PaperDeskPortable\1.0.3`，研究数据仍使用上述应用数据目录。
+- 免安装 EXE 的运行文件缓存在 `%LOCALAPPDATA%\PaperDeskPortable\1.0.4`，研究数据仍使用上述应用数据目录。
 - 更新或卸载默认保留研究库。“重新开始”会清空论文和对话等本机资料，请先导出重要内容。
 
 ## 常见问题

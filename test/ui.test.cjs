@@ -167,3 +167,31 @@ test('read visibility buttons describe their next action and remain available wi
   }
  }finally{f.dom.window.close();}
 });
+
+test('paper selection preserves list position through read and abstract updates', async () => {
+  const f = await fixture();
+  try {
+    for (const view of ['inbox', 'weekly', 'all']) {
+      f.state.papers = Array.from({length: 48}, (_, i) => C.normalizePaper({
+        title: 'Scroll paper ' + i, addedAt: 1000 + i, weeklyRuns: ['weekly-run']
+      }));
+      f.push();
+      await f.click('.nav[data-view="' + view + '"]');
+      const card = f.w.document.querySelectorAll('.paper-card')[12];
+      const title = card.querySelector('.paper-title').textContent;
+      f.q('.paper-list').scrollTop = 700;
+      await f.click('.paper-card[data-id="' + card.dataset.id + '"]');
+      assert.equal(f.q('.paper-detail-title').textContent, title, view);
+      assert.equal(f.q('.paper-list').scrollTop, 700, view + ' after marking read');
+      assert.equal(!!f.q('.paper-card[data-id="' + card.dataset.id + '"]'), view === 'all');
+      f.push();
+      assert.equal(f.q('.paper-list').scrollTop, 700, view + ' after refresh');
+      await f.click('[data-action="detail-close"]');
+      assert.equal(f.q('.paper-list').scrollTop, 700, view + ' after closing');
+      await f.click('[data-action="next"]');
+      assert.equal(f.q('.paper-list').scrollTop, 0, view + ' on the next page');
+    }
+  } finally {
+    f.dom.window.close();
+  }
+});
