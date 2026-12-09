@@ -13,7 +13,7 @@
 
 - 「全部论文」与「常用论文」改用不同图标。
 - 「论文筛选」支持勾选论文或批量选择当前筛选结果，导出单个 Markdown 文件；可选用 AI 归纳主题，每次最多 1000 篇。CSV 导出已移除。
-- 后续维护版源码已推送到 `main`。首发版 Release 附件保留原样；如需包含这些维护的程序，请从 [Windows 构建工作流](https://github.com/ruiyingyang-ryyang/PaperDesk/actions/workflows/windows-build.yml) 的最新成功运行下载构建产物。
+- 后续维护版源码已推送到 `main`。V1.0.5 Release 附件现为最终维护版 Windows x64 安装程序：[下载最终安装包](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.5/PaperDesk-V1.0.5-Windows-x64-Setup.exe)。
 
 ## V1.0.4 更新
 
