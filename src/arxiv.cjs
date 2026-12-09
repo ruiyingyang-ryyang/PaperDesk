@@ -72,6 +72,17 @@ async function fetchPage(url, signal, fetcher) {
 }
 
 async function searchArxiv(settings, author, {signal, onProgress, onPaper, fetcher = fetch}) {
+  if(author?.mode==='group'){
+    const pairs=C.authorPairs(author),groups=[],combined={queries:0,pages:0,received:0,finished:0,capped:[]};
+    if(pairs.length!==2)throw Error('INVALID_AUTHOR_SEARCH');
+    for(let i=0;i<pairs.length;i++){
+      const found=new Map(),stats=await searchArxiv(settings,{...pairs[i],mode:'individual'},{signal,fetcher,onProgress:p=>onProgress({...p,author:i+1,authors:pairs.length}),onPaper:async p=>{if(p.url)found.set(p.url,p);}});
+      groups.push(found);for(const key of ['queries','pages','finished'])combined[key]+=stats[key]||0;combined.capped.push(...stats.capped);
+    }
+    const norm=s=>String(s||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+    for(const [id,p]of groups[0])if(groups[1].has(id)&&pairs.every(pair=>(p.authors||[]).some(name=>norm(name)===norm(pair.name)))){p.authorSearches=[author];await onPaper(p);combined.received++;}
+    return combined;
+  }
   const phrases = author ? C.authorPairs(author).map(pair => pair.name) : settings.groups.flat();
   const quote = value => '"' + value.replace(/["\\]/g, ' ').trim() + '"';
   const tasks = [...new Set(phrases.map(value => value.normalize('NFKC').trim().toLowerCase()))];

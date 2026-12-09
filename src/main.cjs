@@ -49,7 +49,7 @@ async function runSearch(due=null,author=null,weekly=!!due,filters={}){
     if (!Number.isInteger(filters.group) || !s.groups[filters.group]?.length) throw Error('KEYWORDS_REQUIRED');
     s.groups=s.groups.map((terms,i)=>i===filters.group?terms:[]);
   }
-  author ||= s.authorName?{name:s.authorName,school:s.authorSchool,role:s.authorRole}:null;
+  author ||= s.authorName?{name:s.authorName,school:s.authorSchool,role:s.authorRole,mode:s.authorMatchMode||'individual'}:null;
   if (author && filters.group == null) s.groups=s.groups.map(()=>[]);
   if (s.dateRange.from) s.yearFrom=Math.max(s.yearFrom||0,Number(s.dateRange.from.slice(0,4)));
   if (s.dateRange.to) s.yearTo=Math.min(s.yearTo||9999,Number(s.dateRange.to.slice(0,4)));
@@ -118,7 +118,7 @@ function wire(){
   handle('schedule',async enabled=>{if(enabled&&!C.queryPlan(C.searchSettings(store.data.settings,true)).length)throw Error('SETUP_REQUIRED');return schedule(!!enabled);});
   handle('run',filters=>{if(running)throw Error('ALREADY_RUNNING');runSearch(null,null,false,filters).catch(e=>send('error',e.message));return true;});
   handle('run-weekly',filters=>{if(running)throw Error('ALREADY_RUNNING');runSearch(null,null,true,filters).catch(e=>send('error',e.message));return true;});
-  handle('author-search',input=>{if(running)throw Error('ALREADY_RUNNING');if(!input||typeof input.name!=='string'||typeof input.school!=='string'||!['first','corresponding','either'].includes(input.role)||!C.authorPairs(input).length)throw Error('INVALID_AUTHOR_SEARCH');const query={name:input.name.trim(),school:input.school.trim(),role:input.role};runSearch(null,query,false,input.filters).catch(e=>send('error',e.message));return true;});
+  handle('author-search',input=>{if(running)throw Error('ALREADY_RUNNING');if(!input||typeof input.name!=='string'||typeof input.school!=='string'||!['first','corresponding','either'].includes(input.role)||!C.authorPairs(input).length)throw Error('INVALID_AUTHOR_SEARCH');const query={name:input.name.trim(),school:input.school.trim(),role:input.role,mode:input.mode==='group'?'group':'individual'};C.authorPairs(query);runSearch(null,query,false,input.filters).catch(e=>send('error',e.message));return true;});
   handle('test-serpapi',async input=>{const key=input?.key?.trim()||await secret('serpapi');return P.testSerpapi(key);});
   handle('open-external',url=>{const safe=C.safeURL(url);if(!safe)throw Error('INVALID_URL');return shell.openExternal(safe);});
   handle('cancel',()=>{controller?.abort();return true;});

@@ -109,14 +109,15 @@ async function enrichPaper(input,signal,fetcher=fetch) {
 }
 function matchesAuthor(p,query){
   const pairs=authorPairs(query);
-  return pairs.some(({name,school,role})=>p.authors.some(a=>identityText(a.name)===identityText(name)&&
+  const matches=({name,school,role})=>p.authors.some(a=>identityText(a.name)===identityText(name)&&
     (role==='first'?a.first:role==='corresponding'?a.corresponding:(a.first||a.corresponding))&&
-    (p.authorDetails||[]).some(d=>identityText(d.name)===identityText(a.name)&&(!a.id||d.id===a.id)&&d.affiliations?.some(s=>identityText(s)===identityText(school)))));
+    (p.authorDetails||[]).some(d=>identityText(d.name)===identityText(a.name)&&(!a.id||d.id===a.id)&&d.affiliations?.some(s=>identityText(s)===identityText(school))));
+  return query.mode==='group'?pairs.length===2&&pairs.every(matches):pairs.some(matches);
 }
 function recordAuthorVerification(p,query){
   const status=matchesAuthor(p,query)?'confirmed':'unconfirmed';
-  const verification={name:query.name,school:query.school,role:query.role,status};
-  p.authorVerification=[...(p.authorVerification||[]).filter(item=>!(identityText(item.name)===identityText(query.name)&&identityText(item.school)===identityText(query.school)&&item.role===query.role)),verification];
+  const verification={name:query.name,school:query.school,role:query.role,mode:query.mode||'individual',status};
+  p.authorVerification=[...(p.authorVerification||[]).filter(item=>!(identityText(item.name)===identityText(query.name)&&identityText(item.school)===identityText(query.school)&&item.role===query.role&&(item.mode||'individual')===verification.mode)),verification];
   return status;
 }
 function fromOpenAlex(w){
@@ -157,13 +158,13 @@ async function testSerpapi(key,{fetcher=fetch}={}){
   if(account.error)throw Error('SERPAPI_AUTH');if(typeof account.account_id!=='string'||!Number.isFinite(Number(account.total_searches_left)))throw Error('INVALID_RESPONSE');
   return {remaining:Number(account.total_searches_left)};
 }
-async function searchAuthors(settings,key,query,options){const pairs=authorPairs(query),seen=new Set(),combined={queries:0,pages:0,received:0,capped:[],finished:0,rejected:0};if(!pairs.length)throw Error('INVALID_AUTHOR_SEARCH');for(let i=0;i<pairs.length;i++){options.signal?.throwIfAborted();const stats=await searchAuthor(settings,key,pairs[i],{...options,onProgress:p=>options.onProgress({...p,author:i+1,authors:pairs.length}),onPaper:async p=>{const identity=p.doi||p.id;if(seen.has(identity))return;seen.add(identity);p.authorSearches=[query];recordAuthorVerification(p,query);await options.onPaper(p);combined.received++;}});for(const k of ['queries','pages','finished','rejected'])combined[k]+=stats[k]||0;combined.capped.push(...stats.capped);}return combined;}
+async function searchAuthors(settings,key,query,options){const pairs=authorPairs(query),combined={queries:0,pages:0,received:0,capped:[],finished:0,rejected:0};if(!pairs.length)throw Error('INVALID_AUTHOR_SEARCH');const results=[];for(let i=0;i<pairs.length;i++){options.signal?.throwIfAborted();const found=new Map(),stats=await searchAuthor(settings,key,pairs[i],{...options,onProgress:p=>options.onProgress({...p,author:i+1,authors:pairs.length}),onPaper:async p=>{const identity=p.doi||p.id;if(identity)found.set(identity,p);if(query.mode!=='group'){p.authorSearches=[query];recordAuthorVerification(p,query);await options.onPaper(p);combined.received++;}}});results.push(found);for(const k of ['queries','pages','finished','rejected'])combined[k]+=stats[k]||0;combined.capped.push(...stats.capped);}if(query.mode==='group'){const identityTextLocal=s=>identityText(s),first=results[0],others=results.slice(1);for(const [id,p]of first){if(!others.every(map=>map.has(id)))continue;const authorNames=new Set((p.authors||[]).map(a=>identityTextLocal(a.name)));if(!pairs.every(pair=>authorNames.has(identityTextLocal(pair.name))))continue;p.authorSearches=[query];recordAuthorVerification(p,query);await options.onPaper(p);combined.received++;}}return combined;}
 async function searchSources(settings,key,author,options) {
   const {searchArxiv}=require('./arxiv.cjs');
   const sources=[];
   if (author) sources.push(['OpenAlex / Scholar', callbacks=>searchAuthors(settings,key,author,callbacks)]);
   else if (key) sources.push(['Scholar', callbacks=>searchScholar(settings,key,callbacks)]);
-  sources.push(['arXiv', callbacks=>searchArxiv(settings,author,callbacks)]);
+  sources.push(['arXiv', callbacks=>searchArxiv(settings,author,{...callbacks,onPaper:async paper=>{if(author){paper.authorSearches=[author];recordAuthorVerification(paper,author);}await callbacks.onPaper(paper);}})]);
   const combined={queries:0,pages:0,finished:0,rejected:0,capped:[],sourceErrors:[]};
   let successes=0, paperError;
   const callbacks={...options,onPaper:async paper=>{

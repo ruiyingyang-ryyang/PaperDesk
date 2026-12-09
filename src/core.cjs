@@ -9,21 +9,23 @@ const clean = s => text(s).replace(/<[^>]*>/g, ' ').replace(/&amp;/g,'&').replac
 const cleanAbstract = s => {const content=clean(s);return content.replace(/^(?:(?:abstract|摘要)(?=\s|[:：.。\-–—]|$)[\s:：.。\-–—]*)+/i,'').trim()||content;};
 const isTruncatedTitle=s=>/…|\.{3}/.test(String(s||''));
 function mergeAuthorDetails(previous=[],next=[]){const result=[];for(const raw of [...previous,...next]){const name=clean(raw.name);if(!name)continue;const id=safeURL(raw.id),affiliations=[...new Map((raw.affiliations||[]).map(clean).filter(Boolean).map(s=>[identityText(s),s])).values()];const old=result.find(a=>identityText(a.name)===identityText(name)&&(!a.id||!id||a.id===id));if(old){old.id ||= id;old.affiliations=[...new Map([...old.affiliations,...affiliations].map(s=>[identityText(s),s])).values()];}else result.push({name,id,affiliations});}return result;}
-function mergeAuthorVerification(previous=[],next=[]){const result=[...previous];for(const item of next){const index=result.findIndex(old=>identityText(old.name)===identityText(item.name)&&identityText(old.school)===identityText(item.school)&&old.role===item.role);if(index<0)result.push(item);else if(item.status==='confirmed'||result[index].status!=='confirmed')result[index]=item;}return result.slice(-30);}
+function mergeAuthorVerification(previous=[],next=[]){const result=[...previous];for(const item of next){const index=result.findIndex(old=>identityText(old.name)===identityText(item.name)&&identityText(old.school)===identityText(item.school)&&old.role===item.role&&(old.mode||'individual')===(item.mode||'individual'));if(index<0)result.push(item);else if(item.status==='confirmed'||result[index].status!=='confirmed')result[index]=item;}return result.slice(-30);}
 function correspondingInstitutions(p){const names=new Set(corresponding(p).map(norm));return [...new Map((p.authorDetails||[]).filter(a=>names.has(norm(a.name))).flatMap(a=>a.affiliations||[]).map(clean).filter(Boolean).map(s=>[norm(s),s])).values()];}
 function renameGroup(data,{scope,index,name}){if(!['manual','weekly'].includes(scope)||!Number.isInteger(index)||index<0||index>2||typeof name!=='string'||name.trim().length>80)throw Error('INVALID_GROUP_NAME');const settings=data.settings,target=scope==='weekly'?settings.weekly:settings;target.groupNames||=['','',''];target.groupNames[index]=name.trim();for(const p of data.papers)if(p.groupRefs?.includes(scope+':'+index)){p.groupLabels=[...new Set(p.groupRefs.map(ref=>{const [type,i]=ref.split(':'),config=type==='weekly'?settings.weekly:settings;return config.groupNames?.[Number(i)]||((settings.language==='en'?'Group ':'关键词组 ')+(Number(i)+1));}))];}return target.groupNames[index];}
 function peopleList(value,maxLength=100){const list=[...new Set(String(value||'').split(/[;；\r\n]+/).map(s=>s.trim()).filter(Boolean))];if(list.length>10||list.some(s=>s.length>maxLength))throw Error('AUTHOR_LIST_LIMIT');return list;}
 // Keep word boundaries and punctuation: partial names and institutions are not identities.
 const identityText=s=>text(s).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
-function authorPairs({name='',school='',role='either'}={}){
+function authorPairs({name='',school='',role='either',mode='individual'}={}){
   const entries=(value,max)=>{const list=String(value).split(/[;；\r\n]+/).map(s=>s.trim()).filter(Boolean);if(list.length>10||list.some(s=>s.length>max))throw Error('AUTHOR_LIST_LIMIT');return list;};
   const names=entries(name,100),schools=entries(school,200);
   if(!names.length&&!schools.length)return [];
-  if(names.length!==schools.length||!['first','corresponding','either'].includes(role))throw Error('INVALID_AUTHOR_SEARCH');
-  return names.map((name,i)=>({name,school:schools[i],role})).filter((p,i,all)=>all.findIndex(x=>identityText(x.name)===identityText(p.name)&&identityText(x.school)===identityText(p.school))===i);
+  if(names.length!==schools.length||!['first','corresponding','either'].includes(role)||!['individual','group'].includes(mode)||(mode==='group'&&names.length!==2))throw Error('INVALID_AUTHOR_SEARCH');
+  const pairs=names.map((name,i)=>({name,school:schools[i],role})).filter((p,i,all)=>all.findIndex(x=>identityText(x.name)===identityText(p.name)&&identityText(x.school)===identityText(p.school))===i);
+  if(mode==='group'&&pairs.length!==2)throw Error('INVALID_AUTHOR_SEARCH');
+  return pairs;
 }
 function monthOnly(value){const s=String(value||'').slice(0,7);return /^\d{4}-(0[1-9]|1[0-2])$/.test(s)&&Number(s.slice(0,4))>=1500?s:'';}
-function defaults(){return {version:1,settings:{groups:[[],[],[]],groupNames:['','',''],journals:[],maxPages:50,language:'zh',enrich:true,scheduleEnabled:false,scheduleDay:5,scheduleTime:'08:00',scheduleEnabledAt:0,lastScheduleSuccess:0,authorName:'',authorSchool:'',authorRole:'either',yearFrom:null,yearTo:null,monthFrom:'',monthTo:'',deepseekModel:'deepseek-flash',aiProvider:'deepseek',gptModel:'gpt-4.1',writing:{journals:[],type:'期刊'},appearance:{theme:'light',fontSize:13},panelsCollapsed:{inbox:false,weekly:false,all:false,saved:false},weekly:{groups:[[],[],[]],groupNames:['','',''],journals:[],maxPages:50,authorName:'',authorSchool:'',authorRole:'either'}},ideas:[],papers:[],runs:[],chats:[],favoritePapers:[],gptUsage:[],deliveryLedger:[],secrets:{},dsAnalogyVersion:1};}
+function defaults(){return {version:1,settings:{groups:[[],[],[]],groupNames:['','',''],journals:[],maxPages:50,language:'zh',enrich:true,scheduleEnabled:false,scheduleDay:5,scheduleTime:'08:00',scheduleEnabledAt:0,lastScheduleSuccess:0,authorName:'',authorSchool:'',authorRole:'either',authorMatchMode:'individual',yearFrom:null,yearTo:null,monthFrom:'',monthTo:'',deepseekModel:'deepseek-flash',aiProvider:'deepseek',gptModel:'gpt-4.1',writing:{journals:[],type:'期刊'},appearance:{theme:'light',fontSize:13},panelsCollapsed:{inbox:false,weekly:false,all:false,saved:false},weekly:{groups:[[],[],[]],groupNames:['','',''],journals:[],maxPages:50,authorName:'',authorSchool:'',authorRole:'either',authorMatchMode:'individual'}},ideas:[],papers:[],runs:[],chats:[],favoritePapers:[],gptUsage:[],deliveryLedger:[],secrets:{},dsAnalogyVersion:1};}
 function safeURL(s) { try { const u = new URL(s); return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? u.href : ''; } catch { return ''; } }
 function doiFrom(s) { let d; try { d = decodeURIComponent(text(s)); } catch { d = text(s); } return (d.match(/10\.\d{4,9}\/[^\s?#<>]+/i)?.[0] || '').replace(/[.,;]+$/, '').toLowerCase(); }
 function validateSettings(input) {
@@ -42,9 +44,10 @@ function validateSettings(input) {
   if([yearFrom,yearTo].some(v=>v!==null&&(!Number.isInteger(v)||v<1500||v>new Date().getFullYear()+1))||yearFrom&&yearTo&&yearFrom>yearTo)throw Error('INVALID_YEAR_RANGE');
   const monthFrom=input.monthFrom===undefined?(yearFrom?yearFrom+'-01':''):String(input.monthFrom||''),monthTo=input.monthTo===undefined?(yearTo?yearTo+'-12':''):String(input.monthTo||'');
   if([monthFrom,monthTo].some(v=>v&&(!monthOnly(v)||v!==monthOnly(v)||Number(v.slice(0,4))>new Date().getFullYear()+1))||monthFrom&&monthTo&&monthFrom>monthTo)throw Error('INVALID_MONTH_RANGE');
-  const pairs=authorPairs({name:input.authorName,school:input.authorSchool,role:input.authorRole||'either'});
+  const authorMatchMode=['individual','group'].includes(input.authorMatchMode)?input.authorMatchMode:'individual';
+  const pairs=authorPairs({name:input.authorName,school:input.authorSchool,role:input.authorRole||'either',mode:authorMatchMode});
   const authorName=pairs.map(p=>p.name).join('; '),authorSchool=pairs.map(p=>p.school).join('; ');
-  return {groups,groupNames,journals,maxPages,language:input.language==='en'?'en':'zh',enrich:true,authorName,authorSchool,authorRole:['first','corresponding'].includes(input.authorRole)?input.authorRole:'either',monthFrom,monthTo,yearFrom:monthFrom?Number(monthFrom.slice(0,4)):null,yearTo:monthTo?Number(monthTo.slice(0,4)):null,...scheduleParameters(input)};
+  return {groups,groupNames,journals,maxPages,language:input.language==='en'?'en':'zh',enrich:true,authorName,authorSchool,authorRole:['first','corresponding'].includes(input.authorRole)?input.authorRole:'either',authorMatchMode,monthFrom,monthTo,yearFrom:monthFrom?Number(monthFrom.slice(0,4)):null,yearTo:monthTo?Number(monthTo.slice(0,4)):null,...scheduleParameters(input)};
 }
 function searchSettings(settings, weekly=false) {
   return validateSettings({...settings,...(weekly?settings.weekly:{}),...(weekly?{yearFrom:null,yearTo:null,monthFrom:'',monthTo:''}:{}),language:settings.language});
@@ -59,7 +62,7 @@ function queryPlan(settings) {
   settings.groups.forEach((g,i)=>g.forEach(raw=>{const term=raw.trim(),key=identityText(term);if(!key)return;if(!terms.has(key))terms.set(key,{term,groups:[]});const entry=terms.get(key);if(!entry.groups.includes(i))entry.groups.push(i);}));
   const journals=settings.journals.length?settings.journals:[''];
   const plan=[...terms.values()].flatMap(({term,groups})=>journals.map(j=>({group:groups[0],groups:[...groups],journal:j,q:queryFor([term],j).trim()})));
-  if(!plan.length&&settings.authorName){const pairs=authorPairs({name:settings.authorName,school:settings.authorSchool,role:settings.authorRole||'either'});return pairs.flatMap(p=>journals.map(j=>({group:0,groups:[],journal:j,q:'author:'+queryFor([p.name])+' '+queryFor([p.school],j)})));}
+  if(!plan.length&&settings.authorName){const pairs=authorPairs({name:settings.authorName,school:settings.authorSchool,role:settings.authorRole||'either',mode:settings.authorMatchMode||'individual'});return pairs.flatMap(p=>journals.map(j=>({group:0,groups:[],journal:j,q:'author:'+queryFor([p.name])+' '+queryFor([p.school],j)})));}
   return plan;
 }
 function paperId(p) { return crypto.createHash('sha256').update(p.doi ? 'doi:'+p.doi.toLowerCase() : 'title:'+norm(p.title)+'|'+norm(p.journal)+'|'+p.year).digest('hex').slice(0,24); }
@@ -85,8 +88,8 @@ function normalizePaper(raw) {
     groupRefs:Array.isArray(raw.groupRefs)?raw.groupRefs.filter(x=>/^(manual|weekly):[0-2]$/.test(x)):[],
     weeklyRuns:Array.isArray(raw.weeklyRuns)?raw.weeklyRuns.slice(0,100).map(x=>text(x,100)):[],
     weeklyDeliveries:Array.isArray(raw.weeklyDeliveries)?raw.weeklyDeliveries.slice(0,100).filter(x=>Number.isFinite(x.at)).map(x=>({at:x.at,week:text(x.week,10),runId:text(x.runId,100)})):[],
-    authorSearches:Array.isArray(raw.authorSearches)?raw.authorSearches.slice(0,30).map(x=>({name:text(x.name,1200),school:text(x.school,2200),role:['first','corresponding'].includes(x.role)?x.role:'either'})):[],
-    authorVerification:Array.isArray(raw.authorVerification)?raw.authorVerification.slice(0,30).map(x=>({name:text(x.name,1200),school:text(x.school,2200),role:['first','corresponding'].includes(x.role)?x.role:'either',status:x.status==='confirmed'?'confirmed':'unconfirmed'})):[],
+    authorSearches:Array.isArray(raw.authorSearches)?raw.authorSearches.slice(0,30).map(x=>({name:text(x.name,1200),school:text(x.school,2200),role:['first','corresponding'].includes(x.role)?x.role:'either',mode:x.mode==='group'?'group':'individual'})):[],
+    authorVerification:Array.isArray(raw.authorVerification)?raw.authorVerification.slice(0,30).map(x=>({name:text(x.name,1200),school:text(x.school,2200),role:['first','corresponding'].includes(x.role)?x.role:'either',mode:x.mode==='group'?'group':'individual',status:x.status==='confirmed'?'confirmed':'unconfirmed'})):[],
     abstractViews:raw.abstractViews && typeof raw.abstractViews==='object' ? Object.fromEntries(['en','zh','ds'].filter(k=>typeof raw.abstractViews[k]==='string').map(k=>[k,text(raw.abstractViews[k],80000)])) : {},
     abstractViewsSource:text(raw.abstractViewsSource,80000)
   };
@@ -156,10 +159,10 @@ class Store {
     s.appearance ||= {theme:'light',fontSize:13};
     s.panelsCollapsed ||= {inbox:false,weekly:false,all:false,saved:false};
     s.scheduleDay ??= 5;s.scheduleTime ||= '08:00';
-    s.authorName ||= '';s.authorSchool ||= '';s.authorRole ||= 'either';
+    s.authorName ||= '';s.authorSchool ||= '';s.authorRole ||= 'either';s.authorMatchMode=['individual','group'].includes(s.authorMatchMode)?s.authorMatchMode:'individual';
     s.yearFrom ??= null;s.yearTo ??= null;
     s.monthFrom ??= s.yearFrom?s.yearFrom+'-01':'';s.monthTo ??= s.yearTo?s.yearTo+'-12':'';
-    s.weekly.authorName ||= '';s.weekly.authorSchool ||= '';s.weekly.authorRole ||= 'either';
+    s.weekly.authorName ||= '';s.weekly.authorSchool ||= '';s.weekly.authorRole ||= 'either';s.weekly.authorMatchMode=['individual','group'].includes(s.weekly.authorMatchMode)?s.weekly.authorMatchMode:'individual';
     s.enrich=true;
     this.data.ideas ||= [];this.data.chats ||= [];this.data.favoritePapers ||= [];this.data.gptUsage ||= [];
     for(const chat of this.data.chats) for(const m of chat.messages||[]) if(m.status==='pending'){m.status='failed';m.error='AI_INTERRUPTED';}

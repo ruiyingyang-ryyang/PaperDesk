@@ -9,6 +9,8 @@
 - 「全部论文」和「常用论文」使用不同图标，便于区分。
 - 「论文筛选」支持单篇勾选和批量选择当前筛选结果，并导出单个 Markdown 文件；可选 AI 主题归纳，每次最多 1000 篇。
 - CSV 导出已移除。更新 DOMPurify 及受影响的依赖，修复已知安全告警。
+- 常用论文 PDF 阅读支持上下滚动、单页/双页切换和收起论文侧栏；高亮工具按键统一字号与布局。
+- 检索设置和推送设置支持单个作者或作者组查询。作者组要求两位作者都列于同一篇论文中；身份、机构或角色待核实的共同署名论文仍收录并标记。
 - 最终 Windows x64 安装程序：[下载 V1.0.5](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.5/PaperDesk-V1.0.5-Windows-x64-Setup.exe)。
 
 详见 [V1.0.5 更新说明](docs/releases/v1.0.5.md)。
