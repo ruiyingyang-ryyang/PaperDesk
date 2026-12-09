@@ -2,7 +2,7 @@
 
 正常发布仍沿用版本化流程：更新版本号并推送到 `main` 后，Windows 工作流运行检查、构建安装版 / 免安装版 / 完整 ZIP，生成校验值，并根据对应的 `docs/releases/vX.Y.Z.md` 创建版本标签与 GitHub Release。
 
-同一版本的后续维护（例如 V1.0.5 后续维护）可以按用户要求保留版本号：更新 README、CHANGELOG、使用指南和对应发布说明后推送到 `main`。源码、测试或 Windows 工作流变更会触发 Windows 构建，产物可从 Actions 运行页面下载。Release 附件默认不变；若用户明确要求替换或清理，应先上传并核验新文件，再按要求移除旧附件，并同步更新下载说明。版本标签可保持不变。
+同一版本的维护可以按用户要求保留版本号：更新 README、CHANGELOG、使用指南和对应发布说明后推送到 `main`。源码、测试或 Windows 工作流变更会触发 Windows 构建，产物可从 Actions 运行页面下载。Release 附件默认不变；若用户明确要求替换或清理，应先上传并核验新文件，再按要求移除旧附件，并同步更新下载说明。版本标签可保持不变。
 
 [项目仓库](https://github.com/ruiyingyang-ryyang/PaperDesk) · [发布页](https://github.com/ruiyingyang-ryyang/PaperDesk/releases) · [返回主页](../README.md)
 

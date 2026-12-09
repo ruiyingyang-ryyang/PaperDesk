@@ -9,4 +9,9 @@
 .balance-modal-footer button{justify-self:end;min-width:92px;max-width:100%}
 .balance-query-error{padding:8px 10px;margin:0 0 12px;background:var(--control);border-radius:8px;overflow-wrap:anywhere}
 @media(max-height:500px){.modal.balance-modal{max-height:calc(100dvh - 24px);padding:16px}.balance-modal .modal-header{padding-bottom:10px}.balance-modal-footer{margin-top:8px;padding-top:8px}}
+.paper-selection-tools{padding:10px 12px}
+.paper-selection-tools .weekly-actions{margin-top:0;gap:8px;align-items:center;min-height:38px}
+.paper-selection-tools .weekly-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:7px 12px;line-height:1.2}
+.paper-selection-tools .weekly-actions>span{line-height:1.25}
 .paper-card.has-selection-control .paper-title{padding-left:24px}
+@media(max-width:540px){.paper-selection-tools .weekly-actions>span{flex-basis:100%;margin-right:0}.paper-selection-tools .weekly-actions{justify-content:flex-start}}
