@@ -1,5 +1,5 @@
 'use strict';
-const {norm,clean,cleanAbstract,doiFrom,fromScholar,queryPlan,safeURL,normalizePaper,corresponding,authorPairs,identityText,monthOnly,isTruncatedTitle,mergeAuthorDetails}=require('./core.cjs');
+const {norm,clean,cleanAbstract,doiFrom,fromScholar,queryPlan,safeURL,normalizePaper,corresponding,authorPairs,authorGroups,identityText,matchesAuthor,recordAuthorVerification,monthOnly,isTruncatedTitle,mergeAuthorDetails}=require('./core.cjs');
 const F=require('./features.cjs');
 const {publisherMetadata}=require('./publisher.cjs');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -62,7 +62,7 @@ async function enrichPaper(input,signal,fetcher=fetch) {
       p.year=String(cr.published?.['date-parts']?.[0]?.[0]||p.year);
       p.publicationDate=F.fromParts(cr['published-online']?.['date-parts']?.[0])||F.fromParts(cr.published?.['date-parts']?.[0])||F.fromParts(cr.issued?.['date-parts']?.[0])||p.publicationDate||'';
       const parts=[cr['published-online'],cr.published,cr.issued].map(d=>d?.['date-parts']?.[0]).find(d=>d?.length>=2);p.publicationMonth=monthOnly(p.publicationDate)|| (parts?monthOnly(parts[0]+'-'+String(parts[1]).padStart(2,'0')):'')||p.publicationMonth||'';
-      if(cr.author?.length){p.authors=cr.author.map((a,i)=>({name:clean([a.given,a.family].filter(Boolean).join(' ')||a.name),first:i===0,corresponding:a.corresponding===true,evidence:'Crossref author order'}));p.authorDetails=mergeAuthorDetails(p.authorDetails,cr.author.map(a=>({name:clean([a.given,a.family].filter(Boolean).join(' ')||a.name),affiliations:(a.affiliation||[]).map(x=>clean(x.name))})));}
+      if(cr.author?.length){p.authors=cr.author.map((a,i)=>({name:clean([a.given,a.family].filter(Boolean).join(' ')||a.name),first:i===0,...(typeof a.corresponding==='boolean'?{corresponding:a.corresponding}:{}),evidence:'Crossref author order'}));p.authorDetails=mergeAuthorDetails(p.authorDetails,cr.author.map(a=>({name:clean([a.given,a.family].filter(Boolean).join(' ')||a.name),affiliations:(a.affiliation||[]).map(x=>clean(x.name))})));}
       if(!p.url&&cr.URL)p.url=safeURL(cr.URL);p.sources=[...new Set([...p.sources,'Crossref'])];
     }
   }catch(e){if(signal?.aborted)throw e;failures.push('Crossref: '+e.message);}
@@ -77,7 +77,7 @@ async function enrichPaper(input,signal,fetcher=fetch) {
       p.year=p.year||String(w.publication_year||'');
       p.publicationDate=p.publicationDate||F.dateOnly(w.publication_date);
       p.pdf=p.pdf||safeURL(w.best_oa_location?.pdf_url);
-      if(w.authorships?.length){p.authors=w.authorships.map((a,i)=>({name:a.author?.display_name||a.raw_author_name||'',id:safeURL(a.author?.id),first:a.author_position?a.author_position==='first':i===0,corresponding:a.is_corresponding===true,evidence:'OpenAlex is_corresponding'}));p.authorDetails=mergeAuthorDetails(p.authorDetails,w.authorships.map(a=>({name:a.author?.display_name||a.raw_author_name||'',id:a.author?.id,affiliations:[...(a.institutions||[]).map(i=>i.display_name),...(a.raw_affiliation_strings||[])]})));}
+      if(w.authorships?.length){p.authors=w.authorships.map((a,i)=>({name:a.author?.display_name||a.raw_author_name||'',id:safeURL(a.author?.id),...(a.author_position?{first:a.author_position==='first'}:i===0?{first:true}:{}),...(typeof a.is_corresponding==='boolean'?{corresponding:a.is_corresponding}:{}),evidence:'OpenAlex is_corresponding'}));p.authorDetails=mergeAuthorDetails(p.authorDetails,w.authorships.map(a=>({name:a.author?.display_name||a.raw_author_name||'',id:a.author?.id,affiliations:[...(a.institutions||[]).map(i=>i.display_name),...(a.raw_affiliation_strings||[])]})));}
       // OpenAlex keywords are machine-indexed topics, not publisher author keywords.
       p.topics=(w.keywords||[]).map(k=>k.display_name);p.sources=[...new Set([...p.sources,'OpenAlex'])];
     }catch(e){if(signal?.aborted)throw e;failures.push('OpenAlex: '+e.message);}
@@ -107,22 +107,9 @@ async function enrichPaper(input,signal,fetcher=fetch) {
   }
   p.publicationMonth=monthOnly(p.publicationDate)||p.publicationMonth||'';p.abstract=cleanAbstract(p.abstract);p.metadataStatus=failures.length?'partial':(p.doi?'checked':'unmatched');p.metadataNote=failures.join('; ');return p;
 }
-function matchesAuthor(p,query){
-  const pairs=authorPairs(query);
-  const matches=({name,school,role})=>p.authors.some(a=>identityText(a.name)===identityText(name)&&
-    (role==='first'?a.first:role==='corresponding'?a.corresponding:(a.first||a.corresponding))&&
-    (p.authorDetails||[]).some(d=>identityText(d.name)===identityText(a.name)&&(!a.id||d.id===a.id)&&d.affiliations?.some(s=>identityText(s)===identityText(school))));
-  return query.mode==='group'?pairs.length===2&&pairs.every(matches):pairs.some(matches);
-}
-function recordAuthorVerification(p,query){
-  const status=matchesAuthor(p,query)?'confirmed':'unconfirmed';
-  const verification={name:query.name,school:query.school,role:query.role,mode:query.mode||'individual',status};
-  p.authorVerification=[...(p.authorVerification||[]).filter(item=>!(identityText(item.name)===identityText(query.name)&&identityText(item.school)===identityText(query.school)&&item.role===query.role&&(item.mode||'individual')===verification.mode)),verification];
-  return status;
-}
 function fromOpenAlex(w){
   return normalizePaper({title:w.display_name||w.title,doi:w.doi,url:w.primary_location?.landing_page_url||w.doi,year:w.publication_year,publicationDate:F.dateOnly(w.publication_date),journal:w.primary_location?.source?.display_name,abstract:reconstructAbstract(w.abstract_inverted_index),pdf:w.best_oa_location?.pdf_url,
-    authors:(w.authorships||[]).map((a,i)=>({name:a.author?.display_name||a.raw_author_name,id:a.author?.id,first:a.author_position?a.author_position==='first':i===0,corresponding:a.is_corresponding===true,evidence:'OpenAlex authorship'})),
+    authors:(w.authorships||[]).map((a,i)=>({name:a.author?.display_name||a.raw_author_name,id:a.author?.id,...(a.author_position?{first:a.author_position==='first'}:i===0?{first:true}:{}),...(typeof a.is_corresponding==='boolean'?{corresponding:a.is_corresponding}:{}),evidence:'OpenAlex authorship'})),
     authorDetails:(w.authorships||[]).map(a=>({name:a.author?.display_name||a.raw_author_name,id:a.author?.id,affiliations:[...(a.institutions||[]).map(x=>x.display_name),...(a.raw_affiliation_strings||[])]})),sources:['OpenAlex'],metadataStatus:'checked'});
 }
 async function searchAuthor(settings,key,query,{signal,onPaper,onProgress,fetcher=fetch}){
@@ -158,7 +145,7 @@ async function testSerpapi(key,{fetcher=fetch}={}){
   if(account.error)throw Error('SERPAPI_AUTH');if(typeof account.account_id!=='string'||!Number.isFinite(Number(account.total_searches_left)))throw Error('INVALID_RESPONSE');
   return {remaining:Number(account.total_searches_left)};
 }
-async function searchAuthors(settings,key,query,options){const pairs=authorPairs(query),combined={queries:0,pages:0,received:0,capped:[],finished:0,rejected:0};if(!pairs.length)throw Error('INVALID_AUTHOR_SEARCH');const results=[];for(let i=0;i<pairs.length;i++){options.signal?.throwIfAborted();const found=new Map(),stats=await searchAuthor(settings,key,pairs[i],{...options,onProgress:p=>options.onProgress({...p,author:i+1,authors:pairs.length}),onPaper:async p=>{const identity=p.doi||p.id;if(identity)found.set(identity,p);if(query.mode!=='group'){p.authorSearches=[query];recordAuthorVerification(p,query);await options.onPaper(p);combined.received++;}}});results.push(found);for(const k of ['queries','pages','finished','rejected'])combined[k]+=stats[k]||0;combined.capped.push(...stats.capped);}if(query.mode==='group'){const identityTextLocal=s=>identityText(s),first=results[0],others=results.slice(1);for(const [id,p]of first){if(!others.every(map=>map.has(id)))continue;const authorNames=new Set((p.authors||[]).map(a=>identityTextLocal(a.name)));if(!pairs.every(pair=>authorNames.has(identityTextLocal(pair.name))))continue;p.authorSearches=[query];recordAuthorVerification(p,query);await options.onPaper(p);combined.received++;}}return combined;}
+async function searchAuthors(settings,key,query,options){const groups=authorGroups(query),combined={queries:0,pages:0,received:0,capped:[],finished:0,rejected:0},delivered=new Set();if(!groups.length)throw Error('INVALID_AUTHOR_SEARCH');for(let i=0;i<groups.length;i++){options.signal?.throwIfAborted();const group=groups[i],results=new Map();for(let j=0;j<group.length;j++){const pair=group[j],found=new Map(),stats=await searchAuthor(settings,key,pair,{...options,onProgress:p=>options.onProgress({...p,author:i+1,authors:groups.length,coauthor:j+1,coauthors:group.length}),onPaper:async p=>{const identity=p.doi||p.id;if(identity)found.set(identity,p);}});for(const k of ['queries','pages','finished','rejected'])combined[k]+=stats[k]||0;combined.capped.push(...stats.capped);if(j===0){for(const [id,p]of found)results.set(id,p);}else for(const id of results.keys())if(!found.has(id))results.delete(id);}for(const [id,p]of results){if(delivered.has(id)||!matchesAuthor(p,{name:group.map(x=>x.name).join(' & '),school:group.map(x=>x.school).join(' & '),role:query.role}))continue;delivered.add(id);p.authorSearches=[query];recordAuthorVerification(p,{name:group.map(x=>x.name).join(' & '),school:group.map(x=>x.school).join(' & '),role:query.role});await options.onPaper(p);combined.received++;}}return combined;}
 async function searchSources(settings,key,author,options) {
   const {searchArxiv}=require('./arxiv.cjs');
   const sources=[];

@@ -66,21 +66,24 @@ async function fetchPage(url, signal, fetcher) {
   }
   const timeout = AbortSignal.timeout(25000);
   const response = await fetcher(url, {signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    headers: {Accept: 'application/atom+xml', 'User-Agent': 'PaperDesk/1.0.5 (research desktop)'}});
+    headers: {Accept: 'application/atom+xml', 'User-Agent': 'PaperDesk/1.0.6 (research desktop)'}});
   if (!response.ok) throw Error('HTTP_' + response.status);
   return parseFeed(await response.text());
 }
 
 async function searchArxiv(settings, author, {signal, onProgress, onPaper, fetcher = fetch}) {
-  if(author?.mode==='group'){
-    const pairs=C.authorPairs(author),groups=[],combined={queries:0,pages:0,received:0,finished:0,capped:[]};
-    if(pairs.length!==2)throw Error('INVALID_AUTHOR_SEARCH');
-    for(let i=0;i<pairs.length;i++){
-      const found=new Map(),stats=await searchArxiv(settings,{...pairs[i],mode:'individual'},{signal,fetcher,onProgress:p=>onProgress({...p,author:i+1,authors:pairs.length}),onPaper:async p=>{if(p.url)found.set(p.url,p);}});
-      groups.push(found);for(const key of ['queries','pages','finished'])combined[key]+=stats[key]||0;combined.capped.push(...stats.capped);
+  const authorGroups=author?C.authorGroups(author):null;
+  if(authorGroups?.some(group=>group.length>1)){
+    const combined={queries:0,pages:0,received:0,finished:0,capped:[]};
+    for(let i=0;i<authorGroups.length;i++){
+      const group=authorGroups[i],results=new Map();
+      for(let j=0;j<group.length;j++){
+        const pair=group[j],found=new Map(),stats=await searchArxiv(settings,{...pair},{signal,fetcher,onProgress:p=>onProgress({...p,author:i+1,authors:authorGroups.length,coauthor:j+1,coauthors:group.length}),onPaper:async p=>{if(p.url)found.set(p.url,p);}});
+        for(const key of ['queries','pages','finished'])combined[key]+=stats[key]||0;combined.capped.push(...stats.capped);
+        if(j===0){for(const [id,p]of found)results.set(id,p);}else for(const id of results.keys())if(!found.has(id))results.delete(id);
+      }
+      for(const p of results.values())if(C.matchesAuthor(p,{name:group.map(x=>x.name).join(' & '),school:group.map(x=>x.school).join(' & '),role:author.role})){p.authorSearches=[author];C.recordAuthorVerification(p,{name:group.map(x=>x.name).join(' & '),school:group.map(x=>x.school).join(' & '),role:author.role});await onPaper(p);combined.received++;}
     }
-    const norm=s=>String(s||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
-    for(const [id,p]of groups[0])if(groups[1].has(id)&&pairs.every(pair=>(p.authors||[]).some(name=>norm(name)===norm(pair.name)))){p.authorSearches=[author];await onPaper(p);combined.received++;}
     return combined;
   }
   const phrases = author ? C.authorPairs(author).map(pair => pair.name) : settings.groups.flat();
@@ -107,6 +110,7 @@ async function searchArxiv(settings, author, {signal, onProgress, onPaper, fetch
       for (const p of papers) {
         if (seen.has(p.url)) continue;
         seen.add(p.url);
+        if(author&&!C.matchesAuthor(p,author))continue;
         await onPaper(p);
         stats.received++;
       }

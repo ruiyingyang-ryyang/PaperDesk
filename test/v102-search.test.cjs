@@ -16,17 +16,18 @@ test('manual and weekly settings reject incomplete author searches independently
  s.weekly.authorSchool='University B';assert.equal(C.searchSettings(s).authorSchool,'University A');assert.equal(C.searchSettings(s,true).authorSchool,'University B');
 });
 function paper(name='Ming Li',affiliations=['University A']){return C.normalizePaper({title:'Strict match',authors:[{name,first:true}],authorDetails:[{name,id:'https://openalex.org/A1',affiliations}]});}
-test('strict author matching rejects partial names, partial institutions, missing evidence and ID bypasses',()=>{
+test('author matching keeps uncertain identity, affiliation and role, while rejecting confirmed mismatches',()=>{
  const q={name:'Ming Li',school:'University A',role:'first'};
  assert(P.matchesAuthor(paper(),q));assert(P.matchesAuthor(paper('  MING   LI ',['Ｕｎｉｖｅｒｓｉｔｙ A']),q));
- for(const p of [paper('Ming Liang'),paper('MingLi'),paper('M. Li'),paper('Ming Li',['University A Medical Center']),paper('Ming Li',[])])assert(!P.matchesAuthor(p,q,['https://openalex.org/A1']));
+ for(const p of [paper('Ming Liang'),paper('MingLi'),paper('M. Li'),paper('Ming Li',['University A Medical Center']),paper('Ming Li',[])])assert(P.matchesAuthor(p,q,['https://openalex.org/A1']));
+ assert(!P.matchesAuthor(paper('Ming Li',['University B']),q));
  assert.throws(()=>P.matchesAuthor(paper(),{name:'Ming Li'}),/INVALID_AUTHOR_SEARCH/);
 });
 test('author/institution pairs never cross-match another author or another pair',()=>{
  const p=C.normalizePaper({title:'Wrong affiliations',authors:[{name:'Ming Li',first:true},{name:'Alice Chen',corresponding:true}],authorDetails:[{name:'Ming Li',affiliations:['University B']},{name:'Alice Chen',affiliations:['University A']}]}),query={name:'Ming Li; Alice Chen',school:'University A; University B',role:'either'};
  assert(!P.matchesAuthor(p,query));assert(!P.matchesAuthor(p,{name:'Ming Li',school:'University A',role:'first'}));
  assert(P.matchesAuthor(p,{...query,school:'University B; University A'}));
- assert(!P.matchesAuthor(p,{name:'Ming Li',school:'University B',role:'corresponding'}));
+ assert(P.matchesAuthor(p,{name:'Ming Li',school:'University B',role:'corresponding'}));
 });
 test('identically named coauthors with different IDs cannot lend each other a role or affiliation',()=>{
  const p=P.fromOpenAlex({display_name:'Namesakes',authorships:[{author:{id:'https://openalex.org/A1',display_name:'Ming Li'},author_position:'first',institutions:[{display_name:'University A'}]},{author:{id:'https://openalex.org/A2',display_name:'Ming Li'},author_position:'middle',institutions:[{display_name:'University B'}]}]});

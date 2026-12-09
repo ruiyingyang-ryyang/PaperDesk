@@ -49,7 +49,7 @@ async function runSearch(due=null,author=null,weekly=!!due,filters={}){
     if (!Number.isInteger(filters.group) || !s.groups[filters.group]?.length) throw Error('KEYWORDS_REQUIRED');
     s.groups=s.groups.map((terms,i)=>i===filters.group?terms:[]);
   }
-  author ||= s.authorName?{name:s.authorName,school:s.authorSchool,role:s.authorRole,mode:s.authorMatchMode||'individual'}:null;
+  author ||= s.authorName?{name:s.authorName,school:s.authorSchool,role:s.authorRole}:null;
   if (author && filters.group == null) s.groups=s.groups.map(()=>[]);
   if (s.dateRange.from) s.yearFrom=Math.max(s.yearFrom||0,Number(s.dateRange.from.slice(0,4)));
   if (s.dateRange.to) s.yearTo=Math.min(s.yearTo||9999,Number(s.dateRange.to.slice(0,4)));
@@ -100,10 +100,6 @@ function wire(){
   handle('idea-save',input=>{const idea=Ideas.saveIdea(store.data.ideas,input);store.save();changed();return idea;});
   handle('chat-provider',provider=>{if(!['gpt','deepseek'].includes(provider))throw Error('INVALID_PROVIDER');if(aiRequests.size)throw Error('AI_BUSY');store.data.settings.chatProvider=provider;store.save();changed();return snapshot();});
   handle('chat-export',input=>ChatExport.exportChat({BrowserWindow,dialog,win,chats:store.data.chats,input,language:store.data.settings.language}));
-  handle('favorite-upload',async()=>{const picked=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters:[{name:'PDF',extensions:['pdf']}]});if(picked.canceled)return false;const result={added:0,duplicates:0,failed:0};for(const file of picked.filePaths){try{const r=favorites.add(file);r.added?result.added++:result.duplicates++;}catch{result.failed++;}}changed();return result;});
-  handle('favorite-read',id=>new Uint8Array(favorites.read(id)));
-  handle('favorite-update',input=>{favorites.update(input);changed();return snapshot();});
-  handle('favorite-delete',input=>{favorites.remove(input);changed();return snapshot();});
   handle('save-settings',async input=>{if(running)throw Error('ALREADY_RUNNING');const valid=C.validateSettings(input);const weekly=C.validateSettings({...input.weekly,language:valid.language});const secrets={...store.data.secrets};
     const sk=await encryptedSecret(input.serpapiKey||'');const dk=await encryptedSecret(input.deepseekKey||'');const gk=await encryptedSecret(input.gptKey||'');const admin=await encryptedSecret(input.gptAdminKey||'');if(admin)secrets.gptAdmin=admin;if(input.clearGptAdmin)delete secrets.gptAdmin;if(gk)secrets.gpt=gk;if(input.clearGpt)delete secrets.gpt;AI.configuration(input);if(sk)secrets.serpapi=sk;if(dk)secrets.deepseek=dk;
     if(input.clearSerpapi)delete secrets.serpapi;if(input.clearDeepseek)delete secrets.deepseek;delete secrets.openalex;
@@ -188,7 +184,7 @@ function wire(){
     if(Array.isArray(data.chats))for(const c of data.chats.slice(0,5000)){if(typeof c.id!=='string'||!Array.isArray(c.messages)||store.data.chats.some(x=>x.id===c.id))continue;store.data.chats.push({id:C.text(c.id,100),title:C.text(c.title,80),createdAt:Number(c.createdAt)||Date.now(),updatedAt:Number(c.updatedAt)||Date.now(),messages:c.messages.slice(0,1000).filter(m=>['user','assistant'].includes(m.role)).map(m=>({id:crypto.randomUUID(),role:m.role,provider:['deepseek','gpt'].includes(m.provider)?m.provider:undefined,model:C.text(m.model,100),content:C.text(m.content,100000),status:m.role==='assistant'?(m.status==='complete'?'complete':'failed'):undefined,error:m.status==='complete'?undefined:'AI_INTERRUPTED'}))});}store.save();changed();return normalized.length;
   });
   handle('appearance',input=>{if(!input||!['light','dark'].includes(input.theme)||!Number.isInteger(input.fontSize)||input.fontSize<11||input.fontSize>20)throw Error('INVALID_APPEARANCE');store.data.settings.appearance={theme:input.theme,fontSize:input.fontSize};nativeTheme.themeSource=input.theme;store.save();changed();return snapshot();});
-  handle('reset-app',async input=>{if(input?.confirm!==true)throw Error('RESET_CONFIRM_REQUIRED');if(running||resetting||aiRequests.size||abstractRequests.size)throw Error('RESET_BUSY');resetting=true;try{if(store.data.settings.scheduleEnabled)await schedule(false);store.resetPreservingAPI();favorites.clear();titleRefreshAttempts.clear();nativeTheme.themeSource='light';progress=null;changed();return snapshot();}finally{resetting=false;}});
+  handle('reset-app',async input=>{if(input?.confirm!==true)throw Error('RESET_CONFIRM_REQUIRED');if(running||resetting||aiRequests.size||abstractRequests.size)throw Error('RESET_BUSY');resetting=true;try{if(store.data.settings.scheduleEnabled)await schedule(false);store.resetPreservingAPI();titleRefreshAttempts.clear();nativeTheme.themeSource='light';progress=null;changed();return snapshot();}finally{resetting=false;}});
   handle('export-weekly-md',async input=>{
     if(aiRequests.has('weekly-export'))throw Error('AI_BUSY');
     const chosen=F.selectWeekly(store.data.papers,store.data.runs,input);if(!chosen.length)throw Error('EXPORT_SELECTION_REQUIRED');
