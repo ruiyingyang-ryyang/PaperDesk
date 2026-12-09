@@ -1,6 +1,8 @@
 # 维护与发布指南
 
-v1.0.5 沿用自动发布流程：将版本号更新推送到 `main` 后，Windows 工作流运行检查、构建安装版 / 免安装版 / 完整 ZIP，生成校验值，并根据 `docs/releases/v1.0.5.md` 创建 `v1.0.5` 标签与 GitHub Release。
+正常发布仍沿用版本化流程：更新版本号并推送到 `main` 后，Windows 工作流运行检查、构建安装版 / 免安装版 / 完整 ZIP，生成校验值，并根据对应的 `docs/releases/vX.Y.Z.md` 创建版本标签与 GitHub Release。
+
+同一版本的后续维护（例如 V1.0.5 后续维护）可以按用户要求保留版本号：更新 README、CHANGELOG、使用指南和对应发布说明后推送到 `main`。源码、测试或 Windows 工作流变更会触发 Windows 构建，产物可从 Actions 运行页面下载；已存在的 Release 附件和版本标签会保持不变。若要让正式 Release 下载页提供新二进制，应发布新的版本号和标签。
 
 [项目仓库](https://github.com/ruiyingyang-ryyang/PaperDesk) · [发布页](https://github.com/ruiyingyang-ryyang/PaperDesk/releases) · [返回主页](../README.md)
 
@@ -37,7 +39,7 @@ npm run test:release
 3. 提交并推送源码到 `main`。`package.json` 变化会自动触发 Windows 构建与发布；无需手动创建标签或上传附件。
 4. 检查 GitHub Actions 状态、Release 下载链接、文件大小及 SHA-256，再确认 README 的启动步骤可复现。
 
-现有版本标签发布后应保持稳定；后续软件变更使用新的版本和标签。
+正式 Release 的既有二进制附件保持稳定。若维护构建未提升版本号，用户应从相应 Windows build Actions 运行的 Artifacts 获取新包；该构建产物有保存期限，不替代正式 Release 附件。
 
 ## GitHub 自动检查
 
