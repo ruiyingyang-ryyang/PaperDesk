@@ -8,7 +8,7 @@ on:
         default: false
   push:
     branches: ['main']
-    paths: ['package.json', 'src/**', 'test/**']
+    paths: ['package.json', 'src/**', 'test/**', '.github/workflows/windows-build.yml']
     tags: ['v*']
 permissions:
   contents: write

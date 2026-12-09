@@ -42,7 +42,7 @@ test('weekly export honors selected IDs and delivery-date range',async()=>{
 });
 test('filtered-paper export honors selected IDs and marks author roles awaiting verification',async()=>{
  const dir=temp();try{const papers=[C.normalizePaper({title:'Unselected'}),C.normalizePaper({title:'Selected',abstract:'Abstract A useful result',journal:'Journal A',year:'2026',url:'https://arxiv.org/abs/1234.5678'})];papers[1].authorVerification=[{status:'unconfirmed'}];
-  const chosen=F.selectPapers(papers,[papers[1].id]);assert.deepEqual(chosen.map(p=>p.title),['Selected']);assert.throws(()=>F.selectPapers(papers,Array.from({length:1001},(_,i)=>String(i))),/EXPORT_SELECTION_LIMIT/);
+  const chosen=F.selectPapers(papers,[papers[1].id]);assert.deepEqual(chosen.map(p=>p.title),['Selected']);assert.throws(()=>F.selectPapers(papers,[]),/EXPORT_SELECTION_REQUIRED/);assert.throws(()=>F.selectPapers(papers,Array.from({length:1001},(_,i)=>String(i))),/EXPORT_SELECTION_LIMIT/);
   const markdown=SelectedReports.paperMarkdown(chosen);assert(markdown.includes('### 1. Selected'));assert(markdown.includes('作者身份 / 角色：待核实（已收录）'));assert(!markdown.includes('Unselected'));
   const result=await SelectedReports.exportSelected({papers:chosen,directory:dir});assert.equal(result.files[0],'selected-papers.md');assert(fs.readFileSync(path.join(result.directory,result.files[0]),'utf8').includes('A useful result'));
  }finally{remove(dir);}
