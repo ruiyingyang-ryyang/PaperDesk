@@ -142,7 +142,7 @@ test('UI: selected group and inclusive dates filter old papers and pass through 
 test('UI: ideas can be created and edited via the sidebar', async()=>{
  const f=await fixture();
  try {
-  await f.click('[data-view="ideas"]');f.input('#idea-body','A new idea');await f.click('[data-action="idea-save"]');
+  await f.click('[data-view="ideas"]');assert.notEqual(f.q('.nav[data-view="ideas"] svg').innerHTML,f.q('.nav[data-view="writing"] svg').innerHTML);f.input('#idea-body','A new idea');await f.click('[data-action="idea-save"]');
   await f.click('[data-action="idea-edit"]');assert.equal(f.q('#idea-body').value,'A new idea');
   f.input('#idea-body','Revised idea');await f.click('[data-action="idea-save"]');
   assert.equal(f.state.ideas.length,1);assert.equal(f.state.ideas[0].body,'Revised idea');assert.match(f.q('.view-ideas').textContent,/Revised idea/);
@@ -151,6 +151,17 @@ test('UI: ideas can be created and edited via the sidebar', async()=>{
   await f.click('[data-action="idea-edit"]');await f.click('[data-action="idea-delete"]');await f.click('[data-action="idea-delete-confirm"]');
   assert.equal(f.state.ideas.length,0);assert.equal(f.q('#idea-body').value,'');assert(!f.q('[data-action="idea-edit"]'));
  } finally{f.dom.window.close();}
+});
+
+test('UI: author results awaiting verification remain visible and carry a clear badge',async()=>{
+ const f=await fixture();
+ try{
+  const query={name:'Ming Li',school:'University A',role:'first'};
+  f.state.settings.authorName=query.name;f.state.settings.authorSchool=query.school;f.state.settings.authorRole=query.role;
+  f.state.papers=[C.normalizePaper({title:'Author details pending',authors:[{name:'Ming Li'}],authorSearches:[query],authorVerification:[{...query,status:'unconfirmed'}]})];f.push();
+  await f.click('[data-action="run"]');assert.equal(f.w.document.querySelectorAll('.paper-card').length,1);assert.match(f.q('.paper-card .author-unverified').textContent,/待核实/);
+  await f.click('.paper-card');assert.match(f.q('.detail .author-unverified').textContent,/待核实/);
+ }finally{f.dom.window.close();}
 });
 
 test('read visibility buttons describe their next action and remain available with the tools collapsed',async()=>{

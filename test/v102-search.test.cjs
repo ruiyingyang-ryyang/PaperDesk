@@ -33,15 +33,19 @@ test('identically named coauthors with different IDs cannot lend each other a ro
  assert(!P.matchesAuthor(p,{name:'Ming Li',school:'University B',role:'first'}));assert(P.matchesAuthor(p,{name:'Ming Li',school:'University A',role:'first'}));
  assert.equal(C.mergeAuthorDetails([{name:'Ming Li',affiliations:['University A']}],[{name:'MingLi',affiliations:['University B']}]).length,2);
 });
-test('OpenAlex profile affiliation and author ID cannot admit a work without the same work affiliation',async()=>{
+test('a later confirmed author match clears an earlier unverified status for the same query',()=>{
+ const query={name:'Ming Li',school:'University A',role:'first'},unverified=C.normalizePaper({title:'A',authorVerification:[{...query,status:'unconfirmed'}]}),confirmed=C.normalizePaper({title:'A',authorVerification:[{...query,status:'confirmed'}]});
+ assert.equal(C.mergePaper(unverified,confirmed).authorVerification[0].status,'confirmed');
+});
+test('OpenAlex author results with unconfirmed identity or affiliation are retained and marked',async()=>{
  const accepted=[],q={name:'Ming Li',school:'University A',role:'first'};
  const stats=await P.searchAuthors({groups:[],journals:[],maxPages:1},'test-only',q,{onProgress:()=>{},onPaper:p=>accepted.push(p),fetcher:async raw=>{
   const u=new URL(raw);if(u.pathname==='/authors')return ok({results:[{id:'https://openalex.org/A1',display_name:'Ming Li',last_known_institutions:[{display_name:'University A'}]}]});
   return ok({meta:{count:4},results:[['Correct','University A','Ming Li'],['Missing',null,'Ming Li'],['Partial','University A Medical Center','Ming Li'],['Alias','University A','M. Li']].map(([title,institution,name])=>({display_name:title,authorships:[{author:{id:'https://openalex.org/A1',display_name:name},author_position:'first',institutions:institution?[{display_name:institution}]:[]}]}))});
  }});
- assert.deepEqual(accepted.map(p=>p.title),['Correct']);assert.equal(stats.rejected,3);assert.equal(stats.received,1);
+ assert.deepEqual(accepted.map(p=>p.title),['Correct','Missing','Partial','Alias']);assert.equal(stats.rejected,0);assert.equal(stats.received,4);assert(accepted.slice(1).every(p=>p.authorVerification.some(item=>item.status==='unconfirmed')));
 });
-test('Scholar fallback checks enriched affiliation instead of trusting the query text',async()=>{
+test('Scholar results with conflicting or incomplete affiliation evidence remain available for review',async()=>{
  const accepted=[],q={name:'Ming Li',school:'University A',role:'first'};
  const stats=await P.searchAuthor({groups:[],journals:[],maxPages:1},'test-only',q,{onProgress:()=>{},onPaper:p=>accepted.push(p),fetcher:async raw=>{
   const u=new URL(raw);if(u.pathname==='/authors')return ok({results:[]});
@@ -49,7 +53,7 @@ test('Scholar fallback checks enriched affiliation instead of trusting the query
   if(u.hostname==='api.crossref.org')return ok({message:{DOI:'10.1000/wrong',abstract:'Full abstract',author:[{given:'Ming',family:'Li',affiliation:[{name:'University B'}]}]}});
   if(u.hostname==='api.openalex.org')return ok({doi:'https://doi.org/10.1000/wrong',authorships:[{author:{display_name:'Ming Li'},author_position:'first',institutions:[{display_name:'University B'}]}]});
   throw Error('Unexpected URL');
- }});assert.equal(accepted.length,0);assert.equal(stats.rejected,1);assert.equal(stats.received,0);
+ }});assert.equal(accepted.length,1);assert.equal(stats.rejected,0);assert.equal(stats.received,1);assert.equal(accepted[0].authorVerification[0].status,'unconfirmed');
 });
 test('invalid author queries fail before making any network requests',async()=>{
  const options={onPaper:()=>assert.fail(),onProgress:()=>{},fetcher:()=>assert.fail('No request expected')};

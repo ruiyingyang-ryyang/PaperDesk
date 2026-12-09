@@ -59,7 +59,7 @@ async function runSearch(due=null,author=null,weekly=!!due,filters={}){
   if(weekly){s.yearFrom=Number(window.start.slice(0,4));s.yearTo=Number(window.end.slice(0,4));s.publicationWindow=window;}
   running=true;let key;try{key=await secret('serpapi');}catch(e){running=false;changed();throw e;}
   controller=new AbortController();
-  const run={id:crypto.randomUUID(),startedAt,scheduled:weekly,trigger:due?'schedule':'manual',authorQuery:author,status:'running',added:0,received:0,delivered:0,pages:0,capped:[],queries:author?1:C.queryPlan(s).length,queryConfig:structuredClone(s),paperIds:[],rejected:0,excludedDate:0,excludedYear:0,duplicates:0,window};
+  const run={id:crypto.randomUUID(),startedAt,scheduled:weekly,trigger:due?'schedule':'manual',authorQuery:author,status:'running',added:0,received:0,delivered:0,pages:0,capped:[],queries:author?1:C.queryPlan(s).length,queryConfig:structuredClone(s),paperIds:[],rejected:0,unverified:0,excludedDate:0,excludedYear:0,duplicates:0,window};
   store.data.runs.unshift(run);store.data.runs=store.data.runs.slice(0,100);store.save();changed();
   try{
     const options={signal:controller.signal,onProgress:p=>{progress=p;send('progress',p);},onPaper:async raw=>{
@@ -71,7 +71,7 @@ async function runSearch(due=null,author=null,weekly=!!due,filters={}){
         if (!p.groups.length) return;
       }
       if (s.journals.length && !C.journalMatch(p,s.journals)) return;
-      if(author&&!P.matchesAuthor(p,author)){run.rejected++;return;}
+      if(author&&P.recordAuthorVerification(p,author)==='unconfirmed')run.unverified++;
       if(weekly&&!F.publicationInWindow(p,window)){run.excludedDate++;return;}
       if(!weekly&&!F.inPublicationRange(p,s)){run.excludedYear++;return;}
       if(weekly&&F.alreadyDelivered(p,store.data.deliveryLedger)){run.duplicates++;return;}

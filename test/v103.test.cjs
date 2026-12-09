@@ -42,6 +42,13 @@ test('arXiv works without a Scholar key and receives the selected phrase and pub
   }});
   assert.equal(papers.length,1);assert.deepEqual(stats.sourceErrors,[]);
 });
+
+test('arXiv author searches retain and mark papers when the requested role cannot be verified', async () => {
+  const query={name:'Ada Lee',school:'University A',role:'corresponding'},papers=[];
+  const xml=`<feed xmlns="http://www.w3.org/2005/Atom" xmlns:os="http://a9.com/-/spec/opensearch/1.1/"><os:totalResults>1</os:totalResults><entry><id>http://arxiv.org/abs/2411.00002v1</id><published>2024-11-01T12:00:00Z</published><title>Author role unknown</title><author><name>Ada Lee</name></author><summary>Abstract.</summary></entry></feed>`;
+  const stats=await P.searchSources({groups:[],journals:[],maxPages:1,yearFrom:null,yearTo:null,monthFrom:'',monthTo:'',dateRange:{}},'',query,{onProgress:()=>{},onPaper:paper=>{P.recordAuthorVerification(paper,query);papers.push(paper);},fetcher:async raw=>{const url=new URL(raw);if(url.hostname==='api.openalex.org')return new Response(JSON.stringify({results:[]}),{status:200});assert.equal(url.hostname,'export.arxiv.org');assert.match(url.searchParams.get('search_query'),/^au:/);return new Response(xml,{status:200});}});
+  assert.equal(stats.finished,1);assert.equal(papers.length,1);assert.equal(papers[0].title,'Author role unknown');assert.equal(papers[0].authorVerification[0].status,'unconfirmed');
+});
 test('a failed source is reported while usable results from the other source survive',async()=>{
   const papers=[], settings={...C.defaults().settings,groups:[['laser'],[],[]],maxPages:1};
   const stats=await P.searchSources(settings,'test-only',null,{onPaper:p=>papers.push(p),onProgress:()=>{},fetcher:async url=>

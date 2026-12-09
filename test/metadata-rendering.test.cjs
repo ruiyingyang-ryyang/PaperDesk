@@ -16,13 +16,13 @@ test('author search requires the same author identity, institution and requested
  const p=C.normalizePaper({title:'A',authors:[{name:'Alice',first:true},{name:'Ming',first:false,corresponding:true}],authorDetails:[{name:'Alice',affiliations:['University A']},{name:'Ming',affiliations:['University B']}]});
  assert(P.matchesAuthor(p,{name:'Ming',school:'University B',role:'corresponding'}));assert(!P.matchesAuthor(p,{name:'Ming',school:'University A',role:'corresponding'}));assert(!P.matchesAuthor(p,{name:'Ming',school:'University B',role:'first'}));assert(P.matchesAuthor(p,{name:'Alice',school:'University A',role:'first'}));
 });
-test('OpenAlex author route filters explicit first/corresponding roles without SerpApi spend',async()=>{
+test('OpenAlex author route retains candidates whose requested author role is unconfirmed',async()=>{
  const matches=[];const author={name:'Ming Li',school:'Test University',role:'either'};
  const stats=await P.searchAuthor({groups:[],journals:[],maxPages:1},'key',author,{onProgress:()=>{},onPaper:p=>matches.push(p),fetcher:async u=>{
   const url=new URL(u);if(url.pathname==='/authors')return ok({results:[{id:'https://openalex.org/A1',display_name:'Ming Li',last_known_institutions:[{display_name:'Test University'}]}]});
   assert.equal(url.hostname,'api.openalex.org');assert(url.searchParams.get('filter').includes('A1'));
   return ok({meta:{count:3},results:['first','middle','last'].map((pos,i)=>({display_name:'Paper '+i,doi:'https://doi.org/10.1000/'+i,publication_year:2026,primary_location:{source:{display_name:'Nature'}},authorships:[{author:{id:'https://openalex.org/A1',display_name:'Ming Li'},author_position:pos,is_corresponding:pos==='last',institutions:[{display_name:'Test University'}]}]}))});
- }});assert.equal(matches.length,2);assert.equal(stats.rejected,1);assert(matches.every(p=>p.authorSearches[0].name==='Ming Li'));
+ }});assert.equal(matches.length,3);assert.equal(stats.rejected,0);assert(matches.every(p=>p.authorSearches[0].name==='Ming Li'));assert.equal(matches.find(p=>p.title==='Paper 1').authorVerification[0].status,'unconfirmed');
 });
 test('weekly associations persist for old records and survive repeated general search',()=>{
  const p=C.normalizePaper({title:'A',weeklyRuns:['week-1'],groupRefs:['weekly:0']});const merged=C.mergePaper(p,C.normalizePaper({title:'A',groupRefs:['manual:0']}));assert.deepEqual(merged.weeklyRuns,['week-1']);assert.deepEqual(merged.groupRefs,['weekly:0','manual:0']);

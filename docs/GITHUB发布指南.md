@@ -1,6 +1,6 @@
 # 维护与发布指南
 
-v1.0.4 沿用标签发布流程：将版本号更新推送到 `main` 后，Windows 工作流运行检查、构建安装版 / 免安装版 / 完整 ZIP，生成校验值并使用 `docs/releases/v1.0.4.md` 发布更新说明。
+v1.0.5 沿用自动发布流程：将版本号更新推送到 `main` 后，Windows 工作流运行检查、构建安装版 / 免安装版 / 完整 ZIP，生成校验值，并根据 `docs/releases/v1.0.5.md` 创建 `v1.0.5` 标签与 GitHub Release。
 
 [项目仓库](https://github.com/ruiyingyang-ryyang/PaperDesk) · [发布页](https://github.com/ruiyingyang-ryyang/PaperDesk/releases) · [返回主页](../README.md)
 
@@ -10,7 +10,7 @@ v1.0.4 沿用标签发布流程：将版本号更新推送到 `main` 后，Windo
 
 - 安装版：`PaperDesk-Windows-x64-Setup.exe`。
 - 免安装启动版：`PaperDesk-Windows-x64-Portable.exe`，首次运行自动解压至本机缓存。
-- 完整 ZIP：`PaperDesk-Windows11-x64-v1.0.4.zip`，解压全部文件后运行 `PaperDesk.exe`。
+- 完整 ZIP：`PaperDesk-Windows11-x64-v1.0.5.zip`，解压全部文件后运行 `PaperDesk.exe`。
 - 校验文件：`SHA256SUMS.txt`，记录上述发行文件的 SHA-256。
 
 发行文件作为 Release 附件上传，不放入 Git 源码提交。第三方声明与许可证必须随源码和打包资源保留。
@@ -33,10 +33,9 @@ npm run test:release
 ## 发布步骤
 
 1. 更新项目版本和 `CHANGELOG.md`，维护 README 下载链接。
-2. 更新 `SOURCE_MANIFEST.sha256` 中的源码校验值，确认自动测试和隐私检查通过。
-3. 提交并推送源码，在对应提交创建版本标签。
-4. 在 GitHub Releases 发布该标签，上传安装版、免安装版、完整 ZIP 和发行文件校验值。
-5. 检查下载链接、文件大小及 SHA-256，再确认 README 的启动步骤可复现。
+2. 使用 `scripts/export-github.cjs` 导出新的源码目录；脚本会生成对应的 `SOURCE_MANIFEST.sha256`，并检查可分发内容。
+3. 提交并推送源码到 `main`。`package.json` 变化会自动触发 Windows 构建与发布；无需手动创建标签或上传附件。
+4. 检查 GitHub Actions 状态、Release 下载链接、文件大小及 SHA-256，再确认 README 的启动步骤可复现。
 
 现有版本标签发布后应保持稳定；后续软件变更使用新的版本和标签。
 

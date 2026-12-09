@@ -1,7 +1,7 @@
 {
   "name": "paperdesk",
   "productName": "PaperDesk",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Bilingual research workbench with DeepSeek, GPT and academic writing",
   "main": "src/main.cjs",
   "author": "PaperDesk contributors",
