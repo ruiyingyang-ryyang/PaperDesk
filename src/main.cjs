@@ -1,7 +1,7 @@
 'use strict';
 const {app,BrowserWindow,ipcMain,session,Notification,Tray,Menu,nativeTheme,safeStorage,dialog,shell,powerMonitor}=require('electron');
 const fs=require('node:fs');const path=require('node:path');const {pathToFileURL}=require('node:url');const Scheduler=require('./scheduler.cjs');
-const F=require('./features.cjs'),W=require('./windows.cjs'),Reports=require('./weekly-export.cjs');
+const F=require('./features.cjs'),W=require('./windows.cjs'),Reports=require('./weekly-export.cjs'),SelectedReports=require('./paper-export.cjs');
 const C=require('./core.cjs');const P=require('./providers.cjs');const AI=require('./ai.cjs');const crypto=require('node:crypto');
 const PaperFilters=require('./paper-filters.js'),Ideas=require('./ideas.cjs');
 const ChatExport=require('./chat-export.cjs'),Usage=require('./gpt-usage.cjs'),{Favorites}=require('./favorite-papers.cjs');
@@ -177,9 +177,9 @@ function wire(){
   handle('ai-cancel',id=>{aiRequests.get(id)?.abort();return true;});
   handle('test-deepseek',async input=>{const key=input?.key?.trim()||await secret('deepseek');if(!key)throw Error('DEEPSEEK_KEY_REQUIRED');let r;try{r=await fetch('https://api.deepseek.com/models',{headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(15000)});}catch{throw Error('NETWORK_ERROR');}if(!r.ok)throw Error(r.status===401?'DEEPSEEK_AUTH':'DEEPSEEK_HTTP_'+r.status);return true;});
   handle('export',async type=>{
-    if(!['json','csv'].includes(type))throw Error('INVALID_FORMAT');
+    if(type!=='json')throw Error('INVALID_FORMAT');
     const {canceled,filePath}=await dialog.showSaveDialog(win,{defaultPath:'PaperDesk-'+new Date().toISOString().slice(0,10)+'.'+type,filters:[{name:type.toUpperCase(),extensions:[type]}]});
-    if(canceled)return false;const content=type==='csv'?C.exportCSV(store.data.papers,store.data.settings.journals):JSON.stringify({version:1,papers:store.data.papers,chats:store.data.chats,ideas:store.data.ideas,favoritePapers:favorites.backup()},null,2);fs.writeFileSync(filePath,content);return true;
+    if(canceled)return false;const content=JSON.stringify({version:1,papers:store.data.papers,chats:store.data.chats,ideas:store.data.ideas,favoritePapers:favorites.backup()},null,2);fs.writeFileSync(filePath,content);return true;
   });
   handle('import',async()=>{if(running)throw Error('ALREADY_RUNNING');const {canceled,filePaths}=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'PaperDesk backup',extensions:['json']}]});if(canceled)return false;
     if(fs.statSync(filePaths[0]).size>700*1024*1024)throw Error('FILE_TOO_LARGE');const data=JSON.parse(fs.readFileSync(filePaths[0],'utf8'));if(data.version!==1||!Array.isArray(data.papers)||data.papers.length>50000)throw Error('INVALID_BACKUP');
@@ -200,6 +200,16 @@ function wire(){
     finally{aiRequests.delete('weekly-export');changed();}
   });
 
+  handle('export-selected-md',async input=>{
+    const request=input||{};
+    if(aiRequests.has('paper-export'))throw Error('AI_BUSY');
+    const chosen=F.selectPapers(store.data.papers,request.ids);if(!chosen.length)throw Error('EXPORT_SELECTION_REQUIRED');
+    const {key,...aiOptions}=request.useAI?await activeAI():{};
+    const picked=await dialog.showOpenDialog(win,{title:'导出筛选论文 Markdown',properties:['openDirectory','createDirectory']});if(picked.canceled)return false;
+    const control=new AbortController();aiRequests.set('paper-export',control);changed();
+    try{return await SelectedReports.exportSelected({papers:structuredClone(chosen),directory:picked.filePaths[0],useAI:!!request.useAI,signal:control.signal,summarize:(messages,signal)=>AI.complete(key,messages,{...aiOptions,signal}),onProgress:p=>send('export-progress',p)});}
+    finally{aiRequests.delete('paper-export');changed();}
+  });
   handle('quit',()=>{quitting=true;app.quit();return true;});
 }
 async function ensureAbstract(id){
