@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const C=require('../src/core.cjs'),F=require('../src/features.cjs'),P=require('../src/providers.cjs'),W=require('../src/windows.cjs'),Reports=require('../src/weekly-export.cjs');
+const C=require('../src/core.cjs'),F=require('../src/features.cjs'),P=require('../src/providers.cjs'),W=require('../src/windows.cjs'),Reports=require('../src/weekly-export.cjs'),SelectedReports=require('../src/paper-export.cjs');
 const temporary=path.resolve(__dirname,'../tmp');fs.mkdirSync(temporary,{recursive:true});
 const temp=()=>fs.mkdtempSync(path.join(temporary,'weekly-store-'));
 const remove=dir=>{assert(path.resolve(dir).startsWith(temporary+path.sep));fs.rmSync(dir,{recursive:true,force:true});};
@@ -38,6 +38,13 @@ test('weekly export honors selected IDs and delivery-date range',async()=>{
  const dir=temp();try{const papers=[['A','2026-11-06'],['B','2026-10-30']].map(([title,date])=>C.normalizePaper({title,abstract:'Abstract Accurate result',year:'2026',publicationDate:date,weeklyDeliveries:[{at:new Date(date+'T08:00:00').getTime(),week:F.weekKey(new Date(date+'T08:00:00')),runId:title}]}));
   const result=await Reports.exportWeekly({papers,runs:[],selection:{ids:papers.map(p=>p.id)},directory:dir});assert.equal(result.files.length,2);assert(fs.existsSync(path.join(result.directory,'index.md')));assert(fs.readFileSync(path.join(result.directory,result.files[0]),'utf8').includes('Accurate result'));
   const chosen=F.selectWeekly(papers,[],{ids:papers.map(p=>p.id),from:'2026-11-01',to:'2026-11-08'});assert.equal(chosen.length,1);assert.equal(chosen[0].title,'A');
+ }finally{remove(dir);}
+});
+test('filtered-paper export honors selected IDs and marks author roles awaiting verification',async()=>{
+ const dir=temp();try{const papers=[C.normalizePaper({title:'Unselected'}),C.normalizePaper({title:'Selected',abstract:'Abstract A useful result',journal:'Journal A',year:'2026',url:'https://arxiv.org/abs/1234.5678'})];papers[1].authorVerification=[{status:'unconfirmed'}];
+  const chosen=F.selectPapers(papers,[papers[1].id]);assert.deepEqual(chosen.map(p=>p.title),['Selected']);assert.throws(()=>F.selectPapers(papers,Array.from({length:1001},(_,i)=>String(i))),/EXPORT_SELECTION_LIMIT/);
+  const markdown=SelectedReports.paperMarkdown(chosen);assert(markdown.includes('### 1. Selected'));assert(markdown.includes('作者身份 / 角色：待核实（已收录）'));assert(!markdown.includes('Unselected'));
+  const result=await SelectedReports.exportSelected({papers:chosen,directory:dir});assert.equal(result.files[0],'selected-papers.md');assert(fs.readFileSync(path.join(result.directory,result.files[0]),'utf8').includes('A useful result'));
  }finally{remove(dir);}
 });
 test('AI report chunks keep original citation numbers and use only selected source material',()=>{const messages=F.summaryMessages([C.normalizePaper({title:'Selected',abstract:'Abstract Accurate'})],12);const input=JSON.parse(messages[1].content);assert.equal(input[0].number,13);assert.equal(input[0].abstract,'Accurate');assert(messages[0].content.includes('不补造'));});
