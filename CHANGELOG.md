@@ -1,5 +1,12 @@
 # 发布记录
 
+## V1.0.5 后续安全维护
+
+- 更新 DOMPurify 至 3.5.1，并同步应用内置的净化器文件。
+- 修复 Windows 命令注入、归档解包路径绕过、拒绝服务及 glob/minimatch 匹配器告警；通过依赖覆盖统一更新 `cross-spawn`、`tar`、`glob`、`minimatch` 和 `ws`。
+- 更新 npm 与 pnpm 锁文件。npm 官方审计结果为 0 条严重、高、中、低级告警；应用版本仍为 1.0.5。
+- 重新构建 Windows x64 安装程序：`release/PaperDesk-Windows-x64-Setup.exe`。
+
 ## V1.0.5 · 2026-12-09
 
 ### 首次发布
