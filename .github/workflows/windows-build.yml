@@ -8,7 +8,7 @@ on:
         default: false
   push:
     branches: ['main']
-    paths: ['package.json', 'src/**']
+    paths: ['package.json', 'src/**', 'test/**']
     tags: ['v*']
 permissions:
   contents: write
