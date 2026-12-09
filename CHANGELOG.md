@@ -1,26 +1,15 @@
 # 发布记录
 
-## V1.0.5 后续安全维护
-
-- 更新 DOMPurify 至 3.5.1，并同步应用内置的净化器文件。
-- 修复 Windows 命令注入、归档解包路径绕过、拒绝服务及 glob/minimatch 匹配器告警；通过依赖覆盖统一更新 `cross-spawn`、`tar`、`glob`、`minimatch` 和 `ws`。
-- 更新 npm 与 pnpm 锁文件。npm 官方审计结果为 0 条严重、高、中、低级告警；应用版本仍为 1.0.5。
-- 重新构建 Windows x64 安装程序：`release/PaperDesk-Windows-x64-Setup.exe`。
-
 ## V1.0.5 · 2026-12-09
-
-### 首次发布
 
 - 「重新开始」清除论文、对话和工作设置时保留研究想法。
 - 研究想法使用灯泡图标，与辅助写作的铅笔图标区分。
 - 按作者检索时，身份、机构或作者角色无法核实的候选论文继续收录，并标注「待核实」；运行记录显示待核实数量。
 - 保留 arXiv 文献检索，并覆盖作者检索中角色信息不足的 arXiv 论文。
-
-### 后续维护（版本号仍为 1.0.5）
-
 - 「全部论文」和「常用论文」使用不同图标，便于区分。
 - 「论文筛选」支持单篇勾选和批量选择当前筛选结果，并导出单个 Markdown 文件；可选 AI 主题归纳，每次最多 1000 篇。
-- CSV 导出已移除。维护版源码已推送到 GitHub，V1.0.5 Release 附件已替换为最终维护版 Windows x64 安装程序。
+- CSV 导出已移除。更新 DOMPurify 及受影响的依赖，修复已知安全告警。
+- 最终 Windows x64 安装程序：[下载 V1.0.5](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.5/PaperDesk-V1.0.5-Windows-x64-Setup.exe)。
 
 详见 [V1.0.5 更新说明](docs/releases/v1.0.5.md)。
 

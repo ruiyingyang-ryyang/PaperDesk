@@ -7,13 +7,12 @@
 
 ## V1.0.5 更新
 
-「重新开始」保留研究想法；研究想法使用独立的灯泡图标。按作者检索时，来源无法核实身份、机构或角色的论文仍会收录，并标注「待核实」。arXiv 检索继续覆盖关键词与作者查询。详见 [V1.0.5 更新说明](docs/releases/v1.0.5.md)。
-
-### 后续维护（版本号仍为 1.0.5）
-
-- 「全部论文」与「常用论文」改用不同图标。
+- 「重新开始」保留研究想法；研究想法使用独立的灯泡图标。
+- 按作者检索时，来源无法核实身份、机构或角色的论文仍会收录，并标注「待核实」。arXiv 检索支持关键词与作者查询。
+- 「全部论文」与「常用论文」使用不同图标。
 - 「论文筛选」支持勾选论文或批量选择当前筛选结果，导出单个 Markdown 文件；可选用 AI 归纳主题，每次最多 1000 篇。CSV 导出已移除。
-- 后续维护版源码已推送到 `main`。V1.0.5 Release 附件现为最终维护版 Windows x64 安装程序：[下载最终安装包](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.5/PaperDesk-V1.0.5-Windows-x64-Setup.exe)。
+- 更新依赖并修复已知安全告警。详见 [V1.0.5 更新说明](docs/releases/v1.0.5.md)。
+- 最终 Windows x64 安装程序：[下载 V1.0.5](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/download/v1.0.5/PaperDesk-V1.0.5-Windows-x64-Setup.exe)。
 
 ## V1.0.4 更新
 
