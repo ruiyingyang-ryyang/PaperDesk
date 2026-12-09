@@ -13,5 +13,6 @@ body{font-size:1rem}#app{filter:none}.shell{background:var(--gradient)}.content{
 .author-config .field select{display:flex;align-items:center;justify-content:space-between;gap:8px}
 @media(max-width:1100px){.topbar-tool:not(.language-tool) .tool-label{display:none}.topbar-tool{width:30px;min-width:30px}.topbar-tool.language-tool{width:auto}}
 
+.paper-card.has-selection-control .paper-title{padding-left:34px}
 
 .feedback-homepage{margin:14px 0 8px;padding:12px;border-radius:8px;background:var(--control);color:var(--ink);overflow-wrap:anywhere;user-select:text}.feedback-network-note{margin:0 0 18px;line-height:1.6}
