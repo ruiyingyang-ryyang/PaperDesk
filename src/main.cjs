@@ -103,7 +103,6 @@ function wire(){
   handle('favorite-upload',async()=>{const picked=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters:[{name:'PDF',extensions:['pdf']}]});if(picked.canceled)return false;const result={added:0,duplicates:0,failed:0};for(const file of picked.filePaths){try{const r=favorites.add(file);r.added?result.added++:result.duplicates++;}catch{result.failed++;}}changed();return result;});
   handle('favorite-read',id=>new Uint8Array(favorites.read(id)));
   handle('favorite-update',input=>{favorites.update(input);changed();return snapshot();});
-  handle('favorite-highlight',input=>{const paper=favorites.annotate(input);return structuredClone(paper);});
   handle('favorite-delete',input=>{favorites.remove(input);changed();return snapshot();});
   handle('save-settings',async input=>{if(running)throw Error('ALREADY_RUNNING');const valid=C.validateSettings(input);const weekly=C.validateSettings({...input.weekly,language:valid.language});const secrets={...store.data.secrets};
     const sk=await encryptedSecret(input.serpapiKey||'');const dk=await encryptedSecret(input.deepseekKey||'');const gk=await encryptedSecret(input.gptKey||'');const admin=await encryptedSecret(input.gptAdminKey||'');if(admin)secrets.gptAdmin=admin;if(input.clearGptAdmin)delete secrets.gptAdmin;if(gk)secrets.gpt=gk;if(input.clearGpt)delete secrets.gpt;AI.configuration(input);if(sk)secrets.serpapi=sk;if(dk)secrets.deepseek=dk;
