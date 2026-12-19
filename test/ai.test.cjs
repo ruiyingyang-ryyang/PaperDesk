@@ -35,16 +35,16 @@ test('DS uses the exact requested prompt and keeps the full abstract separate',(
  assert(AI.abstractMessages(abstract,'zh')[0].content.includes('简体中文'));
  assert.throws(()=>AI.abstractMessages('','ds'),/NO_FULL_ABSTRACT/);
 });
-test('weekly and general settings remain independent and names survive validation',()=>{
- const settings={groups:[['manual']],groupNames:['General'],journals:['Nature Photonics'],maxPages:2,language:'zh',weekly:{groups:[['weekly']],groupNames:['Digest'],journals:['Science'],maxPages:1}};
- const general=C.searchSettings(settings),weekly=C.searchSettings(settings,true);
- assert.equal(general.groups[0][0],'manual');assert.equal(weekly.groups[0][0],'weekly');assert.equal(weekly.groupNames[0],'Digest');assert.equal(general.journals[0],'Nature Photonics');assert.equal(weekly.journals[0],'Science');
+test('search settings preserve names and journals',()=>{
+ const settings={groups:[['manual']],groupNames:['General'],journals:['Nature Photonics'],maxPages:2,language:'zh'};
+ const general=C.searchSettings(settings);
+ assert.equal(general.groups[0][0],'manual');assert.equal(general.groupNames[0],'General');assert.equal(general.journals[0],'Nature Photonics');
 });
-test('legacy library migration preserves papers and clones an independent weekly config',()=>{
+test('legacy library migration preserves general settings and clears obsolete config',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'paperdesk-migrate-'));
  try{
-  const s=new C.Store(dir);s.data.settings.groups=[['legacy'],[],[]];delete s.data.settings.weekly;s.data.secrets.openalex='obsolete';s.data.chats=[{id:'chat',title:'Renamed question',messages:[{role:'assistant',status:'pending'}]}];s.save();
-  const read=new C.Store(dir);assert.equal(read.data.settings.weekly.groups[0][0],'legacy');read.data.settings.groups[0][0]='changed';assert.equal(read.data.settings.weekly.groups[0][0],'legacy');assert(!read.data.secrets.openalex);assert.equal(read.data.chats[0].messages[0].status,'failed');assert.equal(read.data.chats[0].title,'Renamed question');
+  const s=new C.Store(dir);s.data.settings.groups=[['legacy'],[],[]];s.data.settings.weekly={groups:[['old']]};s.data.secrets.openalex='obsolete';s.data.chats=[{id:'chat',title:'Renamed question',messages:[{role:'assistant',status:'pending'}]}];s.save();
+  const read=new C.Store(dir);assert.equal(read.data.settings.groups[0][0],'legacy');assert(!read.data.settings.weekly);assert(!read.data.secrets.openalex);assert.equal(read.data.chats[0].messages[0].status,'failed');assert.equal(read.data.chats[0].title,'Renamed question');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('cached abstract translations survive paper updates and invalidate on changed abstracts',()=>{
@@ -85,9 +85,9 @@ test('writing modes separate natural polishing from faithful translation and com
 test('legacy Nature Photonic spelling is corrected in saved settings and writing prompts',()=>{
  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'paperdesk-journal-'));
  try{
-  const data=C.defaults();data.settings.journals=['Nature Photonic'];data.settings.weekly.journals=['nature photonic'];data.settings.writing={journals:['Nature Photonic','Nature Photonics','Custom Journal'],type:'期刊'};
+  const data=C.defaults();data.settings.journals=['Nature Photonic'];data.settings.writing={journals:['Nature Photonic','Nature Photonics','Custom Journal'],type:'期刊'};
   fs.writeFileSync(path.join(dir,'library.json'),JSON.stringify(data));const store=new C.Store(dir);
-  assert.deepEqual(store.data.settings.journals,['Nature Photonics']);assert.deepEqual(store.data.settings.weekly.journals,['Nature Photonics']);assert.deepEqual(store.data.settings.writing.journals,['Nature Photonics','Custom Journal']);
+  assert.deepEqual(store.data.settings.journals,['Nature Photonics']);assert.deepEqual(store.data.settings.writing.journals,['Nature Photonics','Custom Journal']);
   store.save();assert.deepEqual(new C.Store(dir).data.settings.writing.journals,['Nature Photonics','Custom Journal']);
   for(const mode of ['polish','polish-translate']){const messages=AI.writingMessages({original:'Original text.',journals:['Nature Photonic','Nature Photonics'],type:'期刊',mode});assert(messages[0].content.includes('参考所选期刊Nature Photonics的语言表达风格'));assert.equal(messages[1].content,'Original text.');}
   assert.deepEqual(C.validateSettings({...C.defaults().settings,journals:['Nature Photonic','Nature Photonics']}).journals,['Nature Photonics']);

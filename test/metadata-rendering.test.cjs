@@ -24,8 +24,8 @@ test('OpenAlex author route retains candidates whose requested author role is un
   return ok({meta:{count:3},results:['first','middle','last'].map((pos,i)=>({display_name:'Paper '+i,doi:'https://doi.org/10.1000/'+i,publication_year:2026,primary_location:{source:{display_name:'Nature'}},authorships:[{author:{id:'https://openalex.org/A1',display_name:'Ming Li'},author_position:pos,is_corresponding:pos==='last',institutions:[{display_name:'Test University'}]}]}))});
  }});assert.equal(matches.length,3);assert.equal(stats.rejected,0);assert(matches.every(p=>p.authorSearches[0].name==='Ming Li'));assert.equal(matches.find(p=>p.title==='Paper 1').authorVerification[0].status,'unconfirmed');
 });
-test('weekly associations persist for old records and survive repeated general search',()=>{
- const p=C.normalizePaper({title:'A',weeklyRuns:['week-1'],groupRefs:['weekly:0']});const merged=C.mergePaper(p,C.normalizePaper({title:'A',groupRefs:['manual:0']}));assert.deepEqual(merged.weeklyRuns,['week-1']);assert.deepEqual(merged.groupRefs,['weekly:0','manual:0']);
+test('import ignores legacy associations while preserving manual group references',()=>{
+ const p=C.normalizePaper({title:'A',weeklyRuns:['week-1'],groupRefs:['weekly:0']});const merged=C.mergePaper(p,C.normalizePaper({title:'A',groupRefs:['manual:0']}));assert.equal(merged.weeklyRuns,undefined);assert.deepEqual(merged.groupRefs,['manual:0']);
 });
 test('DS asks for analogies and explicit boundaries, including Markdown/LaTeX format',()=>{
  const messages=AI.abstractMessages('Full abstract','ds');assert(messages[0].content.includes('比喻'));assert(messages[0].content.includes('边界'));assert(messages[0].content.includes('LaTeX'));

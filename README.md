@@ -1,20 +1,19 @@
 # PaperDesk
 
-面向科研阅读的 Windows 工作台：检索论文、整理文献、阅读摘要、提问与写作。
+面向科研阅读的 Windows 工作台，支持文献检索、本机 PDF 解读、笔记、对话与学术写作。
 
-[下载最新版 Windows 安装程序](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/latest) · [使用指南](docs/使用指南.md) · [更新说明](docs/releases/v1.0.6.md) · [问题反馈](https://github.com/ruiyingyang-ryyang/PaperDesk/issues)
+[Windows x64 下载](https://github.com/ruiyingyang-ryyang/PaperDesk/releases/latest) · [使用指南](docs/使用指南.md) · [更新说明](docs/releases/v1.0.7.md) · [问题反馈](https://github.com/ruiyingyang-ryyang/PaperDesk/issues)
 
-## 当前版本 · V1.0.6
+## 当前版本 V1.0.7
 
-- 移除「常用论文」界面与操作入口；升级和「重新开始」均保留本机已有 PDF 与标注数据，JSON 备份仍兼容这些资料。
-- 检索设置和推送设置移除关键词组示例提示及作者检索提示文字。
-- 作者检索支持单作者和作者组。用 & 连接同组共同作者，用分号连接多个作者条件组；组内作者必须共同出现在论文中，组间任一组命中即可。作者姓名和机构按相同分组、相同顺序对应。
-- 作者身份、机构或角色无法由来源核实时，保留符合共同署名条件的论文并标记「待核实」；来源明确显示机构或角色不匹配时仍会排除。
-- arXiv 检索支持关键词与作者组。
-- GitHub Releases 页面保留历史版本记录；旧二进制附件已退役，只有最新版 Release 提供安装程序。
+- 在「工作台 → 论文理解」导入 PDF，生成通俗解说、专业说明、实验与图表详解，支持星标和备份。
+- 按作者检索可输入任意数量的作者组，同组取交集，各组取并集。第一作者标蓝，通讯作者标红，双重身份使用红蓝渐变。
+- 「研究想法」移至「快速写作」。重新开始时保留已保存的检索设置。已移除定时推送。
 
-## 安装与数据
+程序沿用当前 Windows 用户的 PaperDesk 资料。升级前请从系统托盘退出旧版。使用 AI 前需配置 DeepSeek 或 OpenAI 密钥。使用 Google Scholar 检索需配置 SerpApi。服务额度与费用由相应服务商管理。
 
-从最新版 Release 下载 Windows x64 安装程序并运行。更新会继续使用当前 Windows 用户的 PaperDesk 资料。应用数据位于 %APPDATA%\PaperDesk；重置会保留研究想法、本机 PDF 与标注数据、API 密钥和连接模型。
+## 源码构建
 
-本程序不附带 API 额度。论文检索需配置 SerpApi；AI 功能需配置 DeepSeek 或 OpenAI API 密钥。API 额度和费用由服务商管理。
+在 Windows x64 上使用 Node.js 22.13 或更高版本。执行 `npm ci` 后可运行 `npm test` 和 `npm start`。首次运行会准备固定版本的 PDF.js 浏览器资源，离线构建可将环境变量 `PAPERDESK_PDFJS_DIR` 指向已解压的 pdfjs-dist 5.6.205 目录。应用运行时无需联网下载解析器。
+
+执行 `npm run build:win` 生成 Windows 安装包，再执行 `npm run build:portable` 和 `npm run test:release` 构建免安装版并核对打包内容。

@@ -27,6 +27,8 @@ FunctionEnd
 
 Section "Install"
   SetShellVarContext current
+  nsExec::ExecToLog '"$SYSDIR\schtasks.exe" /Delete /TN "PaperDesk-Friday-0800" /F'
+  nsExec::ExecToLog '"$SYSDIR\schtasks.exe" /Delete /TN "PaperDesk-Weekly" /F'
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File /r "..\dist\PaperDesk-win32-x64\*.*"

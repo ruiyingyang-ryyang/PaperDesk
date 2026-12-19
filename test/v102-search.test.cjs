@@ -8,12 +8,11 @@ test('author pairs require equal counts and keep repeated institutions and autho
  const s=C.validateSettings({...C.defaults().settings,authorName:'Ming Li; Alice Chen',authorSchool:'University A; University A'});
  assert.equal(s.authorSchool,'University A; University A');assert.equal(C.authorPairs({name:s.authorName,school:s.authorSchool}).length,2);
  assert.deepEqual(C.authorPairs({name:'Ming Li; Ming Li',school:'University A; University B'}).map(p=>p.school),['University A','University B']);
- assert.throws(()=>C.authorPairs({name:Array(11).fill('Author').join(';'),school:Array(11).fill('Institution').join(';')}),/AUTHOR_LIST_LIMIT/);
+ assert.equal(C.authorPairs({name:Array(101).fill('Author').join(';'),school:Array(101).fill('Institution').join(';')}).length,101);
 });
-test('manual and weekly settings reject incomplete author searches independently',()=>{
+test('settings reject incomplete author searches',()=>{
  const s=C.defaults().settings;s.groups=[['laser'],[],[]];s.authorName='Ming Li';assert.throws(()=>C.searchSettings(s),/INVALID_AUTHOR_SEARCH/);
- s.authorSchool='University A';s.weekly.authorName='Alice Chen';assert.throws(()=>C.searchSettings(s,true),/INVALID_AUTHOR_SEARCH/);
- s.weekly.authorSchool='University B';assert.equal(C.searchSettings(s).authorSchool,'University A');assert.equal(C.searchSettings(s,true).authorSchool,'University B');
+ s.authorSchool='University A';assert.equal(C.searchSettings(s).authorSchool,'University A');
 });
 function paper(name='Ming Li',affiliations=['University A']){return C.normalizePaper({title:'Strict match',authors:[{name,first:true}],authorDetails:[{name,id:'https://openalex.org/A1',affiliations}]});}
 test('author matching keeps uncertain identity, affiliation and role, while rejecting confirmed mismatches',()=>{
@@ -66,5 +65,5 @@ test('all keyword groups fan out as a union, deduplicate repeated keywords and p
  await P.searchScholar(s,'test-only',{onProgress:()=>{},onPaper:p=>papers.push(p),fetcher:async raw=>{const u=new URL(raw),q=u.searchParams.get('q');queries.push(q);return ok({organic_results:[{title:q.startsWith('"dual comb"')?'Comb only':q.startsWith('"laser"')?'Laser only':'Spectroscopy only'}]});}});
  assert(queries.includes('"dual comb" source:"Nature"'));assert(queries.includes('"spectroscopy" source:"Science"'));assert(!queries.some(q=>q.includes('"dual comb" "laser"')));
  const merged=[];for(const p of papers)C.upsert(merged,p);assert.equal(merged.length,3);assert.deepEqual(merged.find(p=>p.title==='Laser only').groups,[0,1]);
- const weekly=C.defaults().settings;weekly.weekly={...weekly.weekly,...s};assert.equal(C.queryPlan(C.searchSettings(weekly,true)).length,6);
+ assert.equal(C.queryPlan(C.searchSettings(s)).length,6);
 });

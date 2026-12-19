@@ -28,7 +28,7 @@ async function exportSelected({papers,directory,useAI=false,summarize,onProgress
  const summaries=[];
  if(useAI)for(let at=0;at<papers.length;at+=12){
   signal?.throwIfAborted();
-  onProgress({current:Math.floor(at/12)+1,total:Math.ceil(papers.length/12),week:'论文筛选'});
+  onProgress({current:Math.floor(at/12)+1,total:Math.ceil(papers.length/12),label:'论文筛选'});
   summaries.push(await summarize(F.summaryMessages(papers.slice(at,at+12),at),signal));
  }
  signal?.throwIfAborted();

@@ -66,36 +66,23 @@ async function fetchPage(url, signal, fetcher) {
   }
   const timeout = AbortSignal.timeout(25000);
   const response = await fetcher(url, {signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    headers: {Accept: 'application/atom+xml', 'User-Agent': 'PaperDesk/1.0.6 (research desktop)'}});
+    headers: {Accept: 'application/atom+xml', 'User-Agent': 'PaperDesk/1.0.7 (research desktop)'}});
   if (!response.ok) throw Error('HTTP_' + response.status);
   return parseFeed(await response.text());
 }
 
-async function searchArxiv(settings, author, {signal, onProgress, onPaper, fetcher = fetch}) {
-  const authorGroups=author?C.authorGroups(author):null;
-  if(authorGroups?.some(group=>group.length>1)){
-    const combined={queries:0,pages:0,received:0,finished:0,capped:[]};
-    for(let i=0;i<authorGroups.length;i++){
-      const group=authorGroups[i],results=new Map();
-      for(let j=0;j<group.length;j++){
-        const pair=group[j],found=new Map(),stats=await searchArxiv(settings,{...pair},{signal,fetcher,onProgress:p=>onProgress({...p,author:i+1,authors:authorGroups.length,coauthor:j+1,coauthors:group.length}),onPaper:async p=>{if(p.url)found.set(p.url,p);}});
-        for(const key of ['queries','pages','finished'])combined[key]+=stats[key]||0;combined.capped.push(...stats.capped);
-        if(j===0){for(const [id,p]of found)results.set(id,p);}else for(const id of results.keys())if(!found.has(id))results.delete(id);
-      }
-      for(const p of results.values())if(C.matchesAuthor(p,{name:group.map(x=>x.name).join(' & '),school:group.map(x=>x.school).join(' & '),role:author.role})){p.authorSearches=[author];C.recordAuthorVerification(p,{name:group.map(x=>x.name).join(' & '),school:group.map(x=>x.school).join(' & '),role:author.role});await onPaper(p);combined.received++;}
-    }
-    return combined;
-  }
+async function searchArxiv(settings,author,options){
+  if(!author)return searchFeed(settings,null,options);
+  return require('./author-search.cjs').searchGroups(author,options,
+    (pair,callbacks)=>searchFeed(settings,pair,callbacks),{parallel:1,identity:p=>p.url});
+}
+async function searchFeed(settings,author,{signal,onProgress,onPaper,fetcher=fetch}){
   const phrases = author ? C.authorPairs(author).map(pair => pair.name) : settings.groups.flat();
   const quote = value => '"' + value.replace(/["\\]/g, ' ').trim() + '"';
   const tasks = [...new Set(phrases.map(value => value.normalize('NFKC').trim().toLowerCase()))];
   const stats = {queries: tasks.length, pages: 0, received: 0, finished: 0, capped: []};
   const bounds = F.monthBounds(settings);
   let from = settings.dateRange?.from || bounds.start, to = settings.dateRange?.to || bounds.end;
-  if (settings.publicationWindow) {
-    from = settings.publicationWindow.start;
-    to = new Date(Date.parse(settings.publicationWindow.end) - 86400000).toISOString().slice(0,10);
-  }
   const seen = new Set();
   for (const [index, term] of tasks.entries()) {
     let query = (author ? 'au:' : 'ti:') + quote(term);
@@ -110,7 +97,6 @@ async function searchArxiv(settings, author, {signal, onProgress, onPaper, fetch
       for (const p of papers) {
         if (seen.has(p.url)) continue;
         seen.add(p.url);
-        if(author&&!C.matchesAuthor(p,author))continue;
         await onPaper(p);
         stats.received++;
       }

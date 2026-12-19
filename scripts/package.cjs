@@ -3,7 +3,7 @@
 // development tools and personal test profiles can never enter the installer.
 const fs=require('node:fs');const path=require('node:path');
 (async()=>{
- const {packager}=await import('@electron/packager');
+ const {packager}=await import(require('node:url').pathToFileURL(require.resolve('@electron/packager')).href);
  const root=path.resolve(__dirname,'..'),tmp=path.join(root,'tmp');fs.mkdirSync(tmp,{recursive:true});
  const stage=fs.mkdtempSync(path.join(tmp,'package-'));
  for(const name of ['src','assets','LICENSE','README.md','THIRD_PARTY_NOTICES.md'])fs.cpSync(path.join(root,name),path.join(stage,name),{recursive:true});

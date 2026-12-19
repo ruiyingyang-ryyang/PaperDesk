@@ -1,7 +1,7 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,session,Notification,Tray,Menu,nativeTheme,safeStorage,dialog,shell,powerMonitor}=require('electron');
-const fs=require('node:fs');const path=require('node:path');const {pathToFileURL}=require('node:url');const Scheduler=require('./scheduler.cjs');
-const F=require('./features.cjs'),W=require('./windows.cjs'),Reports=require('./weekly-export.cjs'),SelectedReports=require('./paper-export.cjs');
+const {app,BrowserWindow,ipcMain,session,Tray,Menu,nativeTheme,safeStorage,dialog,shell}=require('electron');
+const fs=require('node:fs');const path=require('node:path');const {pathToFileURL}=require('node:url');const Reading=require('./reading.cjs');
+const F=require('./features.cjs'),W=require('./windows.cjs'),SelectedReports=require('./paper-export.cjs');
 const C=require('./core.cjs');const P=require('./providers.cjs');const AI=require('./ai.cjs');const crypto=require('node:crypto');
 const PaperFilters=require('./paper-filters.js'),Ideas=require('./ideas.cjs');
 const ChatExport=require('./chat-export.cjs'),Usage=require('./gpt-usage.cjs'),{Favorites}=require('./favorite-papers.cjs');
@@ -16,35 +16,21 @@ if(testProfile)app.setAppUserModelId(W.APP_ID+'.Test');
 const applicationIcon=()=>W.iconPath(app,process.resourcesPath,path.resolve(__dirname,'..'));
 const uiURL=pathToFileURL(path.join(__dirname,'index.html')).href;
 if(!app.requestSingleInstanceLock()){app.quit();}else {
-  app.on('second-instance',(_e,args)=>{if(args.includes('--scheduled'))checkSchedule();else show();});
+  app.on('second-instance',(_e,args)=>{if(!args.includes('--scheduled'))show();});
   app.whenReady().then(boot).catch(e=>{dialog.showErrorBox('PaperDesk',String(e.message));app.quit();});
 }
 function show(){if(!win)return;win.show();if(win.isMinimized())win.restore();win.focus();}
 function send(channel,data){if(win&&!win.isDestroyed())win.webContents.send(channel,data);}
-function snapshot(){const {secrets,...publicData}=store.data;return {...publicData,hasSerpKey:!!secrets?.serpapi,hasDeepseekKey:!!secrets?.deepseek,hasGptKey:!!secrets?.gpt,hasGptAdminKey:!!secrets?.gptAdmin,activeAi:[...aiRequests.keys()],loadingAbstracts:[...abstractRequests.keys()],running,progress,nextRun:C.nextScheduled(store.data.settings).getTime(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,platform:process.platform};}
+function snapshot(){const {secrets,...publicData}=store.data;return {...publicData,hasSerpKey:!!secrets?.serpapi,hasDeepseekKey:!!secrets?.deepseek,hasGptKey:!!secrets?.gpt,hasGptAdminKey:!!secrets?.gptAdmin,activeAi:[...aiRequests.keys()],loadingAbstracts:[...abstractRequests.keys()],running,progress,platform:process.platform};}
 function changed(){send('state',snapshot());}
-function notify(body){const title='PaperDesk';if(Notification.isSupported()){const n=new Notification({title,body,icon:applicationIcon()});n.on('click',show);n.show();}else if(process.platform==='win32'&&tray)tray.displayBalloon({title,content:body,iconType:'info'});}
 async function secret(name){const encrypted=store.data.secrets?.[name];if(!encrypted)return '';try{return (await safeStorage.decryptStringAsync(Buffer.from(encrypted,'base64'))).result;}catch{throw Error('KEY_DECRYPT_FAILED');}}
 function trackUsage(record){Usage.record(store.data,record);store.save();}
 async function activeAI(settings=store.data.settings){const options=AI.configuration(settings),key=await secret(options.provider);if(!key)throw Error(options.provider==='gpt'?'GPT_KEY_REQUIRED':'DEEPSEEK_KEY_REQUIRED');return {key,...options,...(options.provider==='gpt'?{onUsage:trackUsage}:{})};}
 async function encryptedSecret(value){if(typeof value!=='string'||value.length>500)throw Error('INVALID_KEY');if(!value.trim())return '';if(!await safeStorage.isAsyncEncryptionAvailable())throw Error('SECURE_STORAGE_UNAVAILABLE');return (await safeStorage.encryptStringAsync(value.trim())).toString('base64');}
-async function schedule(enable,preferences=store.data.settings){
-  if(process.platform!=='win32')throw Error('WINDOWS_ONLY');
-  if(!app.isPackaged)throw Error('PACKAGED_ONLY');
-  const timing=C.scheduleParameters(preferences),s=store.data.settings;
-  await Scheduler.update({enabled:enable,exe:process.execPath,...timing});
-  const timingChanged=s.scheduleDay!==timing.scheduleDay||s.scheduleTime!==timing.scheduleTime;
-  if(enable&&(!s.scheduleEnabled||timingChanged)){s.scheduleEnabledAt=Date.now();s.lastScheduleSuccess=0;s.retryAfter=0;}
-  Object.assign(s,timing,{scheduleEnabled:enable,schedulePath:enable?process.execPath:'',scheduleTaskVersion:2});store.save();changed();return true;
-}
-
-async function checkSchedule(){if(!store||running||resetting)return;const due=C.scheduledDue(store.data.settings);if(due)await runSearch(due).catch(e=>{
-  store.data.settings.retryAfter=Date.now()+3600000;store.data.runs.unshift({id:Date.now().toString(36),startedAt:Date.now(),endedAt:Date.now(),scheduled:true,status:'failed',added:0,received:0,pages:0,error:e.message});store.data.runs=store.data.runs.slice(0,100);store.save();changed();notify(store.data.settings.language==='zh'?'定时检索未能启动，请查看运行记录。':'Scheduled search could not start. Check Run history.');
-});}
-async function runSearch(due=null,author=null,weekly=!!due,filters={}){
+async function runSearch(author=null,filters={}){
   if(running||resetting)throw Error('ALREADY_RUNNING');
-  const s=C.searchSettings(store.data.settings,weekly);
-  s.dateRange=PaperFilters.validateRange(weekly?{}:filters);
+  const s=C.searchSettings(store.data.settings);
+  s.dateRange=PaperFilters.validateRange(filters);
   if (filters.group != null) {
     if (!Number.isInteger(filters.group) || !s.groups[filters.group]?.length) throw Error('KEYWORDS_REQUIRED');
     s.groups=s.groups.map((terms,i)=>i===filters.group?terms:[]);
@@ -55,38 +41,32 @@ async function runSearch(due=null,author=null,weekly=!!due,filters={}){
   if (s.dateRange.to) s.yearTo=Math.min(s.yearTo||9999,Number(s.dateRange.to.slice(0,4)));
   if(author&&!C.authorPairs(author).length)throw Error('INVALID_AUTHOR_SEARCH');
   if(!author&&!C.queryPlan(s).length)throw Error('KEYWORDS_REQUIRED');
-  const startedAt=Date.now(),window=weekly?F.weeklyWindow(startedAt):null;
-  if(weekly){s.yearFrom=Number(window.start.slice(0,4));s.yearTo=Number(window.end.slice(0,4));s.publicationWindow=window;}
+  const startedAt=Date.now();
   running=true;let key;try{key=await secret('serpapi');}catch(e){running=false;changed();throw e;}
   controller=new AbortController();
-  const run={id:crypto.randomUUID(),startedAt,scheduled:weekly,trigger:due?'schedule':'manual',authorQuery:author,status:'running',added:0,received:0,delivered:0,pages:0,capped:[],queries:author?1:C.queryPlan(s).length,queryConfig:structuredClone(s),paperIds:[],rejected:0,unverified:0,excludedDate:0,excludedYear:0,duplicates:0,window};
+  const run={id:crypto.randomUUID(),startedAt,trigger:'manual',authorQuery:author,status:'running',added:0,received:0,pages:0,capped:[],queries:author?1:C.queryPlan(s).length,queryConfig:structuredClone(s),paperIds:[],rejected:0,unverified:0,excludedDate:0,excludedYear:0,duplicates:0};
   store.data.runs.unshift(run);store.data.runs=store.data.runs.slice(0,100);store.save();changed();
   try{
-    const options={signal:controller.signal,onProgress:p=>{progress=p;send('progress',p);},onPaper:async raw=>{
+    const options={signal:controller.signal,onProgress:p=>{progress=p;send('progress',p);},onPaper:async (raw,matched)=>{
       controller.signal.throwIfAborted();progress={phase:'metadata',current:run.received+1,total:run.received+1};send('progress',progress);
-      const p=raw.metadataStatus==='checked'&&(!author||!raw.sources.includes('arXiv')||P.matchesAuthor(raw,author))&&(!s.journals.length||C.journalMatch(raw,s.journals))&&!C.isTruncatedTitle(raw.title)&&raw.journal&&raw.year&&(!weekly||raw.publicationDate)?raw:await P.enrichPaper(raw,controller.signal);
-      if (!weekly && !PaperFilters.withinDates(p,s.dateRange)) {run.excludedDate++;return;}
+      const p=raw.metadataStatus==='checked'&&(!author||!raw.sources.includes('arXiv')||P.matchesAuthor(raw,matched||author))&&(!s.journals.length||C.journalMatch(raw,s.journals))&&!C.isTruncatedTitle(raw.title)&&raw.journal&&raw.year?raw:await P.enrichPaper(raw,controller.signal);
+      if (!PaperFilters.withinDates(p,s.dateRange)) {run.excludedDate++;return;}
       if (!author || filters.group != null) {
         p.groups=PaperFilters.matchingGroups(p,s.groups);
         if (!p.groups.length) return;
       }
       if (s.journals.length && !C.journalMatch(p,s.journals)) return;
-      if(author&&P.recordAuthorVerification(p,author)==='unconfirmed')run.unverified++;
-      if(weekly&&!F.publicationInWindow(p,window)){run.excludedDate++;return;}
-      if(!weekly&&!F.inPublicationRange(p,s)){run.excludedYear++;return;}
-      if(weekly&&F.alreadyDelivered(p,store.data.deliveryLedger)){run.duplicates++;return;}
-      p.groupRefs=p.groups.map(i=>(weekly?'weekly:':'manual:')+i);p.groupLabels=p.groups.map(i=>(weekly?store.data.settings.weekly:store.data.settings).groupNames[i]||((s.language==='zh'?'关键词组 ':'Group ')+(i+1)));
-      if(weekly){p.weeklyRuns=[run.id];p.weeklyDeliveries=[{at:startedAt,week:F.weekKey(startedAt),runId:run.id}];}
+      if(author){const query=matched||author;if(!P.matchesAuthor(p,query)){run.rejected++;return;}if(P.recordAuthorVerification(p,query)==='unconfirmed')run.unverified++;}
+      if(!F.inPublicationRange(p,s)){run.excludedYear++;return;}
+      p.groupRefs=p.groups.map(i=>'manual:'+i);p.groupLabels=p.groups.map(i=>store.data.settings.groupNames[i]||((s.language==='zh'?'关键词组 ':'Group ')+(i+1)));
       const result=C.upsert(store.data.papers,p);run.received++;if(result.added)run.added++;
-      if(weekly){store.data.deliveryLedger.push(F.deliveryRecord(result.paper,run));run.delivered++;}
       if(!run.paperIds.includes(result.paper.id))run.paperIds.push(result.paper.id);store.save();changed();
     }};
     const stats=await P.searchSources(s,key,author,options);
     run.sourceErrors=stats.sourceErrors;
     run.pages=stats.pages;run.queries=stats.queries;run.capped=stats.capped;run.rejected+=stats.rejected||0;run.status=run.capped.length||stats.sourceErrors.length?'limited':'complete';
-    if(due){store.data.settings.lastScheduleSuccess=due;store.data.settings.retryAfter=0;}
-  }catch(e){run.status=controller.signal.aborted?'cancelled':'failed';run.error=controller.signal.aborted?'CANCELLED':e.message;if(due)store.data.settings.retryAfter=Date.now()+3600000;}
-  finally{run.endedAt=Date.now();running=false;controller=null;progress=null;store.save();changed();if(weekly)notify(store.data.settings.language==='zh'?`每周推送：${run.delivered} 篇论文`:`Weekly digest: ${run.delivered} papers`);}
+  }catch(e){run.status=controller.signal.aborted?'cancelled':'failed';run.error=controller.signal.aborted?'CANCELLED':e.message;}
+  finally{run.endedAt=Date.now();running=false;controller=null;progress=null;store.save();changed();}
   return run;
 }
 
@@ -100,20 +80,16 @@ function wire(){
   handle('idea-save',input=>{const idea=Ideas.saveIdea(store.data.ideas,input);store.save();changed();return idea;});
   handle('chat-provider',provider=>{if(!['gpt','deepseek'].includes(provider))throw Error('INVALID_PROVIDER');if(aiRequests.size)throw Error('AI_BUSY');store.data.settings.chatProvider=provider;store.save();changed();return snapshot();});
   handle('chat-export',input=>ChatExport.exportChat({BrowserWindow,dialog,win,chats:store.data.chats,input,language:store.data.settings.language}));
-  handle('save-settings',async input=>{if(running)throw Error('ALREADY_RUNNING');const valid=C.validateSettings(input);const weekly=C.validateSettings({...input.weekly,language:valid.language});const secrets={...store.data.secrets};
+  handle('save-settings',async input=>{if(running)throw Error('ALREADY_RUNNING');const valid=C.validateSettings(input);const secrets={...store.data.secrets};
     const sk=await encryptedSecret(input.serpapiKey||'');const dk=await encryptedSecret(input.deepseekKey||'');const gk=await encryptedSecret(input.gptKey||'');const admin=await encryptedSecret(input.gptAdminKey||'');if(admin)secrets.gptAdmin=admin;if(input.clearGptAdmin)delete secrets.gptAdmin;if(gk)secrets.gpt=gk;if(input.clearGpt)delete secrets.gpt;AI.configuration(input);if(sk)secrets.serpapi=sk;if(dk)secrets.deepseek=dk;
     if(input.clearSerpapi)delete secrets.serpapi;if(input.clearDeepseek)delete secrets.deepseek;delete secrets.openalex;
     if(!AI.MODELS.includes(input.deepseekModel))throw Error('INVALID_MODEL');
-    if(store.data.settings.scheduleEnabled&&!C.queryPlan(weekly).length)throw Error('DISABLE_SCHEDULE_FIRST');
-    if(store.data.settings.scheduleEnabled&&(valid.scheduleDay!==store.data.settings.scheduleDay||valid.scheduleTime!==store.data.settings.scheduleTime))await schedule(true,valid);
-    store.data.secrets=secrets;Object.assign(store.data.settings,valid,{weekly,deepseekModel:input.deepseekModel,aiProvider:input.aiProvider||'deepseek',gptModel:input.gptModel||'gpt-4.1'});store.save();changed();return true;});
+    store.data.secrets=secrets;Object.assign(store.data.settings,valid,{deepseekModel:input.deepseekModel,aiProvider:input.aiProvider||'deepseek',gptModel:input.gptModel||'gpt-4.1'});store.save();changed();return true;});
   handle('rename-group',input=>{C.renameGroup(store.data,input);store.save();changed();return snapshot();});
-  handle('workspace-panel',input=>{if(!input||!['inbox','weekly','all','saved'].includes(input.view)||typeof input.collapsed!=='boolean')throw Error('INVALID_PANEL');store.data.settings.panelsCollapsed||={};store.data.settings.panelsCollapsed[input.view]=input.collapsed;store.save();changed();return snapshot();});
+  handle('workspace-panel',input=>{if(!input||!['inbox','all','saved'].includes(input.view)||typeof input.collapsed!=='boolean')throw Error('INVALID_PANEL');store.data.settings.panelsCollapsed||={};store.data.settings.panelsCollapsed[input.view]=input.collapsed;store.save();changed();return snapshot();});
   handle('language',language=>{store.data.settings.language=language==='en'?'en':'zh';store.save();changed();return true;});
-  handle('schedule',async enabled=>{if(enabled&&!C.queryPlan(C.searchSettings(store.data.settings,true)).length)throw Error('SETUP_REQUIRED');return schedule(!!enabled);});
-  handle('run',filters=>{if(running)throw Error('ALREADY_RUNNING');runSearch(null,null,false,filters).catch(e=>send('error',e.message));return true;});
-  handle('run-weekly',filters=>{if(running)throw Error('ALREADY_RUNNING');runSearch(null,null,true,filters).catch(e=>send('error',e.message));return true;});
-  handle('author-search',input=>{if(running)throw Error('ALREADY_RUNNING');if(!input||typeof input.name!=='string'||typeof input.school!=='string'||!['first','corresponding','either'].includes(input.role)||!C.authorPairs(input).length)throw Error('INVALID_AUTHOR_SEARCH');const query={name:input.name.trim(),school:input.school.trim(),role:input.role,mode:input.mode==='group'?'group':'individual'};C.authorPairs(query);runSearch(null,query,false,input.filters).catch(e=>send('error',e.message));return true;});
+  handle('run',filters=>{if(running)throw Error('ALREADY_RUNNING');runSearch(null,filters).catch(e=>send('error',e.message));return true;});
+  handle('author-search',input=>{if(running)throw Error('ALREADY_RUNNING');if(!input||typeof input.name!=='string'||typeof input.school!=='string'||!['first','corresponding','either'].includes(input.role)||!C.authorPairs(input).length)throw Error('INVALID_AUTHOR_SEARCH');const query={name:input.name.trim(),school:input.school.trim(),role:input.role,mode:input.mode==='group'?'group':'individual'};C.authorPairs(query);runSearch(query,input.filters).catch(e=>send('error',e.message));return true;});
   handle('test-serpapi',async input=>{const key=input?.key?.trim()||await secret('serpapi');return P.testSerpapi(key);});
   handle('open-external',url=>{const safe=C.safeURL(url);if(!safe)throw Error('INVALID_URL');return shell.openExternal(safe);});
   handle('cancel',()=>{controller?.abort();return true;});
@@ -174,26 +150,19 @@ function wire(){
   handle('export',async type=>{
     if(type!=='json')throw Error('INVALID_FORMAT');
     const {canceled,filePath}=await dialog.showSaveDialog(win,{defaultPath:'PaperDesk-'+new Date().toISOString().slice(0,10)+'.'+type,filters:[{name:type.toUpperCase(),extensions:[type]}]});
-    if(canceled)return false;const content=JSON.stringify({version:1,papers:store.data.papers,chats:store.data.chats,ideas:store.data.ideas,favoritePapers:favorites.backup()},null,2);fs.writeFileSync(filePath,content);return true;
+    if(canceled)return false;const content=JSON.stringify({version:1,papers:store.data.papers,chats:store.data.chats,ideas:store.data.ideas,readings:store.data.readings,favoritePapers:favorites.backup()},null,2);fs.writeFileSync(filePath,content);return true;
   });
   handle('import',async()=>{if(running)throw Error('ALREADY_RUNNING');const {canceled,filePaths}=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'PaperDesk backup',extensions:['json']}]});if(canceled)return false;
     if(fs.statSync(filePaths[0]).size>700*1024*1024)throw Error('FILE_TOO_LARGE');const data=JSON.parse(fs.readFileSync(filePaths[0],'utf8'));if(data.version!==1||!Array.isArray(data.papers)||data.papers.length>50000)throw Error('INVALID_BACKUP');
     const ideas=Ideas.importIdeas(store.data.ideas,data.ideas);
+    const readings=Reading.restore(store.data.readings,data.readings);
     const normalized=data.papers.map(C.normalizePaper);if(data.favoritePapers)favorites.restore(data.favoritePapers);for(const p of normalized)C.upsert(store.data.papers,p);
-    store.data.ideas=ideas;
+    store.data.ideas=ideas;store.data.readings=readings;
     if(Array.isArray(data.chats))for(const c of data.chats.slice(0,5000)){if(typeof c.id!=='string'||!Array.isArray(c.messages)||store.data.chats.some(x=>x.id===c.id))continue;store.data.chats.push({id:C.text(c.id,100),title:C.text(c.title,80),createdAt:Number(c.createdAt)||Date.now(),updatedAt:Number(c.updatedAt)||Date.now(),messages:c.messages.slice(0,1000).filter(m=>['user','assistant'].includes(m.role)).map(m=>({id:crypto.randomUUID(),role:m.role,provider:['deepseek','gpt'].includes(m.provider)?m.provider:undefined,model:C.text(m.model,100),content:C.text(m.content,100000),status:m.role==='assistant'?(m.status==='complete'?'complete':'failed'):undefined,error:m.status==='complete'?undefined:'AI_INTERRUPTED'}))});}store.save();changed();return normalized.length;
   });
   handle('appearance',input=>{if(!input||!['light','dark'].includes(input.theme)||!Number.isInteger(input.fontSize)||input.fontSize<11||input.fontSize>20)throw Error('INVALID_APPEARANCE');store.data.settings.appearance={theme:input.theme,fontSize:input.fontSize};nativeTheme.themeSource=input.theme;store.save();changed();return snapshot();});
-  handle('reset-app',async input=>{if(input?.confirm!==true)throw Error('RESET_CONFIRM_REQUIRED');if(running||resetting||aiRequests.size||abstractRequests.size)throw Error('RESET_BUSY');resetting=true;try{if(store.data.settings.scheduleEnabled)await schedule(false);store.resetPreservingAPI();titleRefreshAttempts.clear();nativeTheme.themeSource='light';progress=null;changed();return snapshot();}finally{resetting=false;}});
-  handle('export-weekly-md',async input=>{
-    if(aiRequests.has('weekly-export'))throw Error('AI_BUSY');
-    const chosen=F.selectWeekly(store.data.papers,store.data.runs,input);if(!chosen.length)throw Error('EXPORT_SELECTION_REQUIRED');
-    const {key,...aiOptions}=input.useAI?await activeAI():{};
-    const picked=await dialog.showOpenDialog(win,{title:'导出每周推送 Markdown',properties:['openDirectory','createDirectory']});if(picked.canceled)return false;
-    const control=new AbortController();aiRequests.set('weekly-export',control);changed();
-    try{return await Reports.exportWeekly({papers:structuredClone(store.data.papers),runs:structuredClone(store.data.runs),selection:input,directory:picked.filePaths[0],useAI:!!input.useAI,signal:control.signal,summarize:(messages,signal)=>AI.complete(key,messages,{...aiOptions,signal}),onProgress:p=>send('export-progress',p)});}
-    finally{aiRequests.delete('weekly-export');changed();}
-  });
+  handle('reset-app',async input=>{if(input?.confirm!==true)throw Error('RESET_CONFIRM_REQUIRED');if(running||resetting||aiRequests.size||abstractRequests.size)throw Error('RESET_BUSY');resetting=true;try{store.resetPreservingAPI();titleRefreshAttempts.clear();nativeTheme.themeSource='light';progress=null;changed();return snapshot();}finally{resetting=false;}});
+  Reading.connect({handle,store,activeAI,aiRequests,changed,snapshot,send});
 
   handle('export-selected-md',async input=>{
     const request=input||{};
@@ -216,6 +185,11 @@ async function ensureAbstract(id){
 }
 async function boot(){
   store=new C.Store(app.getPath('userData'));store.data.secrets ||= {};
+  if(!testProfile&&app.isPackaged&&process.platform==='win32'&&(store.retireTask||process.argv.includes('--scheduled'))){
+    const remove=require('node:util').promisify(require('node:child_process').execFile);
+    for(const name of ['PaperDesk-Weekly','PaperDesk-Friday-0800'])await remove(path.join(process.env.SystemRoot,'System32','schtasks.exe'),['/Delete','/TN',name,'/F'],{windowsHide:true,timeout:10000}).catch(()=>{});
+  }
+  if(process.argv.includes('--scheduled')){app.quit();return;}
   favorites=new Favorites(store);
   nativeTheme.themeSource=store.data.settings.appearance.theme==='dark'?'dark':'light';
   for(const r of store.data.runs)if(r.status==='running'){r.status='interrupted';r.error='INTERRUPTED';r.endedAt=Date.now();}store.save();
@@ -227,9 +201,7 @@ async function boot(){
   tray=new Tray(applicationIcon());tray.setToolTip('PaperDesk');tray.setContextMenu(Menu.buildFromTemplate([{label:'打开 PaperDesk / Open',click:show},{label:'退出 / Quit',click:()=>{quitting=true;app.quit();}}]));tray.on('double-click',show);
   win.on('close',e=>{if(!quitting){e.preventDefault();win.hide();}});
   W.repairShortcuts({app,shell,icon:applicationIcon(),testProfile:!!testProfile});
-  if(!testProfile&&app.isPackaged&&store.data.settings.scheduleEnabled&&store.data.settings.scheduleTaskVersion!==2)await schedule(true).catch(()=>send('error','SCHEDULE_REGISTER_FAILED'));
-  if(!process.argv.includes('--scheduled'))show();
-  setInterval(()=>checkSchedule().catch(()=>{}),30000);powerMonitor.on('resume',()=>checkSchedule().catch(()=>{}));await checkSchedule();
+  show();
 }
 app.on('before-quit',()=>{quitting=true;controller?.abort();for(const c of aiRequests.values())c.abort();});
 app.on('window-all-closed',()=>{if(quitting)app.quit();});

@@ -27,7 +27,6 @@ async function searchScholar(settings,key,{signal,onPaper,onProgress,fetcher=fet
       const url=new URL('https://serpapi.com/search.json');
       url.search=new URLSearchParams({engine:'google_scholar',q:task.q,hl:settings.language==='zh'?'zh-CN':'en',api_key:key,num:'20',start:String(page*20),as_vis:'1'}).toString();
       if(settings.yearFrom)url.searchParams.set('as_ylo',settings.yearFrom);if(settings.yearTo)url.searchParams.set('as_yhi',settings.yearTo);
-      if(settings.publicationWindow)url.searchParams.set('scisbd','2');
       const data=await requestJSON(url,signal,fetcher);
       if(data.error)throw Error('SERPAPI_ERROR');
       if(!Array.isArray(data.organic_results) && data.search_information?.organic_results_state!=='Fully empty')throw Error('INVALID_RESPONSE');
@@ -124,8 +123,7 @@ async function searchAuthor(settings,key,query,{signal,onPaper,onProgress,fetche
     const ids=authors.map(a=>a.id);const stats={queries:1,pages:0,received:0,capped:[],finished:0,rejected:0};
     for(let page=1;page<=settings.maxPages;page++){
       onProgress({phase:'search',query:1,total:1,page});const url=new URL('https://api.openalex.org/works');url.search=new URLSearchParams({filter:'authorships.author.id:'+ids.map(id=>id.split('/').at(-1)).join('|'),'per-page':'50',page:String(page),sort:'publication_date:desc'});
-      if(!settings.publicationWindow){const bounds=F.monthBounds(settings);if(settings.dateRange?.from&&(!bounds.start||bounds.start<settings.dateRange.from))bounds.start=settings.dateRange.from;if(settings.dateRange?.to&&(!bounds.end||bounds.end>settings.dateRange.to))bounds.end=settings.dateRange.to;let filter=url.searchParams.get('filter');if(bounds.start)filter+=',from_publication_date:'+bounds.start;if(bounds.end)filter+=',to_publication_date:'+bounds.end;url.searchParams.set('filter',filter);}
-      if(settings.publicationWindow){const last=new Date(settings.publicationWindow.end+'T12:00:00');last.setDate(last.getDate()-1);url.searchParams.set('filter',url.searchParams.get('filter')+',from_publication_date:'+settings.publicationWindow.start+',to_publication_date:'+F.localDate(last));}
+      {const bounds=F.monthBounds(settings);if(settings.dateRange?.from&&(!bounds.start||bounds.start<settings.dateRange.from))bounds.start=settings.dateRange.from;if(settings.dateRange?.to&&(!bounds.end||bounds.end>settings.dateRange.to))bounds.end=settings.dateRange.to;let filter=url.searchParams.get('filter');if(bounds.start)filter+=',from_publication_date:'+bounds.start;if(bounds.end)filter+=',to_publication_date:'+bounds.end;url.searchParams.set('filter',filter);}
       const data=await requestJSON(url,signal,fetcher);if(!Array.isArray(data.results))throw Error('INVALID_RESPONSE');stats.pages++;
       for(const work of data.results){const p=fromOpenAlex(work);if(settings.journals.length&&!settings.journals.some(j=>norm(j)===norm(p.journal)))continue;p.authorSearches=[query];recordAuthorVerification(p,query);await onPaper(p);stats.received++;}
       if(page*50>=(data.meta?.count||0)||!data.results.length)break;if(page===settings.maxPages)stats.capped.push({reason:'page_limit'});
@@ -145,23 +143,26 @@ async function testSerpapi(key,{fetcher=fetch}={}){
   if(account.error)throw Error('SERPAPI_AUTH');if(typeof account.account_id!=='string'||!Number.isFinite(Number(account.total_searches_left)))throw Error('INVALID_RESPONSE');
   return {remaining:Number(account.total_searches_left)};
 }
-async function searchAuthors(settings,key,query,options){const groups=authorGroups(query),combined={queries:0,pages:0,received:0,capped:[],finished:0,rejected:0},delivered=new Set();if(!groups.length)throw Error('INVALID_AUTHOR_SEARCH');for(let i=0;i<groups.length;i++){options.signal?.throwIfAborted();const group=groups[i],results=new Map();for(let j=0;j<group.length;j++){const pair=group[j],found=new Map(),stats=await searchAuthor(settings,key,pair,{...options,onProgress:p=>options.onProgress({...p,author:i+1,authors:groups.length,coauthor:j+1,coauthors:group.length}),onPaper:async p=>{const identity=p.doi||p.id;if(identity)found.set(identity,p);}});for(const k of ['queries','pages','finished','rejected'])combined[k]+=stats[k]||0;combined.capped.push(...stats.capped);if(j===0){for(const [id,p]of found)results.set(id,p);}else for(const id of results.keys())if(!found.has(id))results.delete(id);}for(const [id,p]of results){if(delivered.has(id)||!matchesAuthor(p,{name:group.map(x=>x.name).join(' & '),school:group.map(x=>x.school).join(' & '),role:query.role}))continue;delivered.add(id);p.authorSearches=[query];recordAuthorVerification(p,{name:group.map(x=>x.name).join(' & '),school:group.map(x=>x.school).join(' & '),role:query.role});await options.onPaper(p);combined.received++;}}return combined;}
+async function searchAuthors(settings,key,query,options){
+  return require('./author-search.cjs').searchGroups(query,options,(pair,callbacks)=>searchAuthor(settings,key,pair,callbacks));
+}
 async function searchSources(settings,key,author,options) {
   const {searchArxiv}=require('./arxiv.cjs');
   const sources=[];
   if (author) sources.push(['OpenAlex / Scholar', callbacks=>searchAuthors(settings,key,author,callbacks)]);
   else if (key) sources.push(['Scholar', callbacks=>searchScholar(settings,key,callbacks)]);
-  sources.push(['arXiv', callbacks=>searchArxiv(settings,author,{...callbacks,onPaper:async paper=>{if(author){paper.authorSearches=[author];recordAuthorVerification(paper,author);}await callbacks.onPaper(paper);}})]);
+  sources.push(['arXiv', callbacks=>searchArxiv(settings,author,callbacks)]);
   const combined={queries:0,pages:0,finished:0,rejected:0,capped:[],sourceErrors:[]};
   let successes=0, paperError;
-  const callbacks={...options,onPaper:async paper=>{
-    try {await options.onPaper(paper);} catch(error) {paperError=error;throw error;}
+  const callbacks={...options,onPaper:async (paper,matched)=>{
+    try {await options.onPaper(paper,matched);} catch(error) {paperError=error;throw error;}
   }};
   for (const [name,search] of sources) {
     try {
       const result=await search(callbacks);
       for (const field of ['queries','pages','finished','rejected']) combined[field]+=result[field]||0;
       combined.capped.push(...result.capped);
+      for(const error of result.sourceErrors||[]) combined.sourceErrors.push(name+' · '+error);
       successes++;
     } catch(error) {
       if (options.signal?.aborted || error===paperError) throw error;
