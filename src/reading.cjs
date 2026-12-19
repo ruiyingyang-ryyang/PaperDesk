@@ -56,12 +56,12 @@ function validate(input,provider){
   if(provider!=='gpt'&&pages.some(p=>p?.image))throw Error('PDF_VISION_REQUIRED');
   if(!pages.some(p=>p?.image||p?.text?.trim()))throw Error('PDF_VISION_REQUIRED');
 }
-async function analyze(input,{provider,model,signal,complete,onProgress=()=>{}}) {
+async function analyze(input,{provider,model,signal,complete,technicalAI,onProgress=()=>{}}) {
   validate(input,provider);
   const chunks=batches(input.pages);
-  const ask=async(task,source)=>{
+  const ask=async(task,source,request=complete)=>{
     signal?.throwIfAborted();
-    const answer=await complete([{role:'system',content:instructions+'\n'+task},{role:'user',content:source}]);
+    const answer=await request([{role:'system',content:instructions+'\n'+task},{role:'user',content:source}]);
     signal?.throwIfAborted();
     return answer;
   };
@@ -95,9 +95,9 @@ async function analyze(input,{provider,model,signal,complete,onProgress=()=>{}})
   onProgress({stage:'plain',current:1,total:1});
   const plain=await ask(tasks.plain,notes);
   onProgress({stage:'technical',current:1,total:1});
-  const technical=await ask(tasks.technical,notes);
+  const technical=await ask(tasks.technical,notes,technicalAI?.complete);
   return {id:randomUUID(),title:input.title.trim().slice(0,500),pages:input.pages.length,
-    visual:input.pages.some(p=>p.image),model,provider,createdAt:Date.now(),starred:false,
+    visual:input.pages.some(p=>p.image),model,provider,technicalProvider:technicalAI?.provider||provider,technicalModel:technicalAI?.model||model,createdAt:Date.now(),starred:false,
     plain,technical,experiments:reports.join('\n\n---\n\n')};
 }
 function restore(existing,records){
@@ -109,7 +109,9 @@ function restore(existing,records){
        !['deepseek','gpt'].includes(r.provider)||!Number.isSafeInteger(r.pages)||r.pages<1||!Number.isFinite(r.createdAt))throw Error('INVALID_BACKUP');
     if(ids.has(r.id))continue;
     const {id,title,pages,model,provider,createdAt,plain,technical,experiments}=r;
-    result.push({id,title,pages,model,provider,createdAt,plain,technical,experiments,visual:!!r.visual,starred:!!r.starred});
+    const technicalProvider=['deepseek','gpt'].includes(r.technicalProvider)?r.technicalProvider:provider;
+    const technicalModel=typeof r.technicalModel==='string'?r.technicalModel:model;
+    result.push({id,title,pages,model,provider,technicalProvider,technicalModel,createdAt,plain,technical,experiments,visual:!!r.visual,starred:!!r.starred});
     ids.add(id);
   }
   return result;
@@ -120,9 +122,18 @@ function connect({handle,store,activeAI,aiRequests,changed,snapshot,send}){
     const control=new AbortController();
     aiRequests.set('reading',control);changed();
     try{
-      const {key,...options}=await activeAI();
-      const result=await analyze(input,{...options,signal:control.signal,
-        complete:messages=>AI.complete(key,messages,{...options,signal:control.signal}),
+      // Resolve both selections from saved settings before making any billable request.
+      const settings={...store.data.settings};
+      const provider=input?.provider??settings.aiProvider??'deepseek';
+      const technicalProvider=input?.technicalProvider??provider;
+      async function client(aiProvider){
+        if(!['deepseek','gpt'].includes(aiProvider))throw Error('INVALID_PROVIDER');
+        const {key,...options}=await activeAI({...settings,aiProvider});
+        return {...options,complete:messages=>AI.complete(key,messages,{...options,signal:control.signal})};
+      }
+      const primary=await client(provider);
+      const technicalAI=technicalProvider===provider?primary:await client(technicalProvider);
+      const result=await analyze(input,{...primary,technicalAI,signal:control.signal,
         onProgress:p=>send('reading-progress',p)});
       control.signal.throwIfAborted();
       store.data.readings.unshift(result);store.save();

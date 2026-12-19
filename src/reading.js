@@ -1,5 +1,26 @@
 'use strict';
 let readingFile=null, readingId='', readingTab='plain', readingJob=null, readingStatus='', readingError='', readingVisual=false;
+let readingChoice='', theoryChoice='';
+function readingProviders(){
+  const primary=readingChoice||state.settings.aiProvider||'deepseek';
+  const theory=theoryChoice||primary;
+  const missing=[primary,theory].find(p=>!hasAIKey(p));
+  return {primary,theory,missing};
+}
+function readingSelectors(busy,primary,theory,missing){
+  const picker=(id,label,automatic,value)=>`<label for="${id}">${label}
+    <select id="${id}" ${busy?'disabled':''}>
+      ${option('',automatic,value)}${option('deepseek','DeepSeek',value)}${option('gpt','GPT',value)}
+    </select></label>`;
+  const model=p=>p==='gpt'?'GPT · '+(state.settings.gptModel||'gpt-4.1'):'DeepSeek · '+(state.settings.deepseekModel||'deepseek-flash');
+  return `<div class="reading-providers">
+    ${picker('reading-provider',wx('论文解读接口','Analysis provider'),wx('跟随检索设置','Use search settings'),readingChoice)}
+    ${picker('theory-provider',wx('论文理论（专业说明）','Theory (technical review)'),wx('跟随论文解读','Use analysis provider'),theoryChoice)}
+  </div>
+  <p class="help">${esc(model(primary))}${primary===theory?'':' · '+wx('理论部分','Theory')+' — '+esc(model(theory))}</p>
+  ${primary===theory?'':`<p class="help">${wx('专业说明将把论文文本和整理出的证据发送给另一家服务商，页面图像仅发送给主解读接口。','The theory provider also receives text and evidence. Only the main provider receives page images.')}</p>`}
+  ${missing?`<p class="reading-error">${esc(missing==='gpt'?'GPT':'DeepSeek')} ${wx('尚未配置密钥，请在检索设置中保存。','needs a key in Search settings.')}</p>`:''}`;
+}
 const readingLabel=key=>({
   plain:wx('通俗解说','Plain language'),technical:wx('专业说明','Technical review'),
   experiments:wx('实验与图表详解','Experiments & figures'),summary:wx('整理证据','Organizing evidence'),
@@ -16,8 +37,8 @@ function readingItem(r,saved=false){
     <strong>${esc(r.title)}</strong></button>`;
 }
 function readingHTML(){
-  const gpt=state.settings.aiProvider==='gpt',busy=!!readingJob;
-  const model=gpt?state.settings.gptModel:state.settings.deepseekModel;
+  const {primary,theory,missing}=readingProviders();
+  const gpt=primary==='gpt',busy=!!readingJob;
   const r=state.readings.find(item=>item.id===readingId);
   const empty=wx('导入论文 PDF，生成三个部分的解读。','Import a PDF for a three-part analysis.');
   const tabs=['plain','technical','experiments'];
@@ -26,10 +47,11 @@ function readingHTML(){
     ${busy?btn('reading-cancel',t('stop'),'close'):readingFile?btn('reading-start',wx('开始解读','Analyze'),'book','primary'):''}`;
   const intro=`<section class="panel reading-intro">
     <h2>${esc(readingFile?.name||empty)}</h2>
-    <p class="help">${esc(model)} · ${wx('文件在本机解析。点击开始解读后，正文将分批发送到所选 AI 服务，可能产生多次调用费用。','The PDF is parsed locally. Starting analysis sends text to the selected AI service in batches. Multiple requests may incur charges.')}</p>
+    ${readingSelectors(busy,primary,theory,missing)}
+    <p class="help">${wx('文件在本机解析。点击开始解读后，正文将分批发送到所选 AI 服务，可能产生多次调用费用。','The PDF is parsed locally. Starting analysis sends text to the selected AI service in batches. Multiple requests may incur charges.')}</p>
     ${gpt?`<label class="vision-option"><input type="checkbox" id="reading-visual" ${readingVisual?'checked':''} ${busy?'disabled':''}>${wx('同时发送页面图像，适用于扫描件和图表。需支持图像的模型，会增加用量。','Include page images for scans and plots. Requires a vision model and uses more tokens.')}</label>`:''}
     ${!gpt||!readingVisual?`<p class="help">${wx('文字模式依据正文、图注和可提取的表格解读。扫描件或图中独有的数值请选用支持图像的 GPT 模型并开启页面图像。','Text mode uses extractable text, captions and tables. For scans or values only in plots, use a vision-capable GPT model with page images.')}</p>`:''}
-    ${!hasAIKey()?btn('nav',wx('配置 API 密钥','Configure API key'),'sliders','small','data-view="settings"'):''}
+    ${missing?btn('nav',wx('配置 API 密钥','Configure API key'),'sliders','small','data-view="settings"'):''}
     <div id="reading-status" role="status">${esc(readingStatus)}</div>
     ${readingError?`<p class="reading-error" role="alert">${esc(readingError)}</p>`:''}
   </section>`;
@@ -39,7 +61,7 @@ function readingHTML(){
       ${readingFile?btn('reading-pending',readingFile.name,'book','reading-pending'):''}
       ${state.readings.map(item=>readingItem(item)).join('')||`<p class="help">${wx('完成的解读将保存在本机。','Completed analyses are saved locally.')}</p>`}</aside>
       <div class="reading-body">${r?`<section class="panel reading-report">
-        <div class="row between wrap"><small>${esc(r.model)} · ${r.pages} ${wx('页','pages')} · ${r.visual?wx('图文模式','Text + images'):wx('文字模式','Text only')}</small>
+        <div class="row between wrap"><small>${esc(r.model)}${r.technicalModel&&r.technicalModel!==r.model?' · '+wx('理论','Theory')+' '+esc(r.technicalModel):''} · ${r.pages} ${wx('页','pages')} · ${r.visual?wx('图文模式','Text + images'):wx('文字模式','Text only')}</small>
         <div class="row wrap">${btn('reading-star',r.starred?wx('取消星标','Unstar'):t('saved'),'star','small',`data-id="${r.id}" aria-pressed="${r.starred}"`)}
         ${btn('reading-remove',wx('删除解读','Delete analysis'),'trash','small ghost',`data-id="${r.id}"`)}</div></div>
         <h2>${esc(r.title)}</h2>
@@ -60,6 +82,12 @@ function readingProgress({stage,current,total}){
 window.desk.on('reading-progress',readingProgress);
 document.addEventListener('change',event=>{
   const el=event.target;
+  if(el.id==='reading-provider'||el.id==='theory-provider'){
+    if(readingJob||!['','deepseek','gpt'].includes(el.value))return;
+    if(el.id==='reading-provider'){readingChoice=el.value;readingVisual=false;}
+    else theoryChoice=el.value;
+    readingError='';render();return;
+  }
   if(el.id==='reading-visual'){readingVisual=el.checked;render();}
   if(el.id!=='reading-file'||!el.files?.length||readingJob)return;
   readingFile=el.files[0];readingId='';readingError='';readingStatus='';render();
@@ -130,16 +158,17 @@ async function readingAction(action,b){
     readingJob?.abort();await call('ai-cancel','reading');return;
   }
   if(action!=='reading-start'||!readingFile||readingJob)return;
-  if(!hasAIKey()){await navigate('settings');toast(message(state.settings.aiProvider==='gpt'?'GPT_KEY_REQUIRED':'DEEPSEEK_KEY_REQUIRED'));return;}
+  const {primary,theory,missing}=readingProviders();
+  if(missing){await navigate('settings');toast(message(missing==='gpt'?'GPT_KEY_REQUIRED':'DEEPSEEK_KEY_REQUIRED'));return;}
   const control=readingJob=new AbortController();
-  const visual=readingVisual&&state.settings.aiProvider==='gpt';
+  const visual=readingVisual&&primary==='gpt';
   readingError='';readingStatus=readingLabel('extract');render();
   let local=true;
   try{
     const input=await parseReading(readingFile,visual,control.signal);
     control.signal.throwIfAborted();
     local=false;
-    const newId=await call('understand-pdf',input);
+    const newId=await call('understand-pdf',{...input,provider:primary,technicalProvider:theory});
     state=normalState(await call('get-state'));
     readingId=newId;readingFile=null;readingTab='plain';
     if(view!=='reading')toast(wx('论文解读已保存','Analysis saved'));

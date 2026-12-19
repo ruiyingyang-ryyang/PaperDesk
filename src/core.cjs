@@ -197,12 +197,12 @@ class Store {
   }
   save() {const tmp=this.file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(this.data));if(fs.existsSync(this.file))fs.copyFileSync(this.file,this.file+'.bak');fs.renameSync(tmp,this.file);}
   resetPreservingAPI(){
-    const {settings,secrets,ideas,favoritePapers}=this.data;
+    const {settings,secrets,ideas,favoritePapers,chats}=this.data;
     const fresh=defaults();
     for(const key of ['groups','groupNames','journals','maxPages','authorName','authorSchool','authorRole','monthFrom','monthTo','yearFrom','yearTo','enrich','language','aiProvider','deepseekModel','gptModel','chatProvider']){
       if(settings[key]!==undefined)fresh.settings[key]=structuredClone(settings[key]);
     }
-    Object.assign(fresh,{secrets:secrets||{},ideas:ideas||[],favoritePapers:favoritePapers||[]});
+    Object.assign(fresh,{chats:chats||[],secrets:secrets||{},ideas:ideas||[],favoritePapers:favoritePapers||[]});
     this.data=fresh;this.save();fs.writeFileSync(this.file+'.bak',JSON.stringify(this.data));
     for(const file of fs.readdirSync(path.dirname(this.file)))if(/^library\.json\.corrupt-\d+$/.test(file))fs.unlinkSync(path.join(path.dirname(this.file),file));
     return this.data;

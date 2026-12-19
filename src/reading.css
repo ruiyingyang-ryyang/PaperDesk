@@ -53,3 +53,7 @@
   .view-reading .page-heading p{display:none}
   .reading-body{scrollbar-gutter:auto}
 }
+
+.reading-providers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:16px 0 10px}
+.reading-providers label{display:grid;min-width:0;gap:6px;font-weight:600}
+.reading-providers select{width:100%;min-width:0;font-weight:400}
