@@ -54,7 +54,7 @@ function recordAuthorVerification(p,query){
   return entries.some(x=>x.status==='confirmed')?'confirmed':'unconfirmed';
 }
 function monthOnly(value){const s=String(value||'').slice(0,7);return /^\d{4}-(0[1-9]|1[0-2])$/.test(s)&&Number(s.slice(0,4))>=1500?s:'';}
-function defaults(){return {version:1,settings:{groups:[[],[],[]],groupNames:['','',''],journals:[],maxPages:50,language:'zh',enrich:true,authorName:'',authorSchool:'',authorRole:'either',yearFrom:null,yearTo:null,monthFrom:'',monthTo:'',deepseekModel:'deepseek-flash',aiProvider:'deepseek',gptModel:'gpt-4.1',writing:{journals:[],type:'期刊'},appearance:{theme:'light',fontSize:13},panelsCollapsed:{inbox:false,all:false,saved:false}},readings:[],ideas:[],papers:[],runs:[],chats:[],favoritePapers:[],gptUsage:[],secrets:{},dsAnalogyVersion:1};}
+function defaults(){return {version:1,settings:{groups:[[],[],[]],groupNames:['','',''],journals:[],maxPages:50,language:'zh',enrich:true,savedAuthors:[],authorName:'',authorSchool:'',authorRole:'either',yearFrom:null,yearTo:null,monthFrom:'',monthTo:'',deepseekModel:'deepseek-flash',aiProvider:'deepseek',gptModel:'gpt-4.1',writing:{journals:[],type:'期刊'},appearance:{theme:'light',fontSize:13},panelsCollapsed:{inbox:false,all:false,saved:false}},readings:[],ideas:[],papers:[],runs:[],chats:[],favoritePapers:[],gptUsage:[],secrets:{},dsAnalogyVersion:1};}
 function safeURL(s) { try { const u = new URL(s); return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? u.href : ''; } catch { return ''; } }
 function doiFrom(s) { let d; try { d = decodeURIComponent(text(s)); } catch { d = text(s); } return (d.match(/10\.\d{4,9}\/[^\s?#<>]+/i)?.[0] || '').replace(/[.,;]+$/, '').toLowerCase(); }
 function validateSettings(input) {
@@ -185,6 +185,7 @@ class Store {
     s.appearance ||= {theme:'light',fontSize:13};
     s.panelsCollapsed ||= {inbox:false,all:false,saved:false};
     migrateAuthorMode(s);
+    if(!Array.isArray(s.savedAuthors))s.savedAuthors=[];
     s.authorName ||= '';s.authorSchool ||= '';s.authorRole ||= 'either';
     s.yearFrom ??= null;s.yearTo ??= null;
     s.monthFrom ??= s.yearFrom?s.yearFrom+'-01':'';s.monthTo ??= s.yearTo?s.yearTo+'-12':'';
@@ -196,10 +197,34 @@ class Store {
     if(this.data.secrets) delete this.data.secrets.openalex;
   }
   save() {const tmp=this.file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(this.data));if(fs.existsSync(this.file))fs.copyFileSync(this.file,this.file+'.bak');fs.renameSync(tmp,this.file);}
+  // Persist the list independently of the active query and any unfinished settings.
+  updateSavedAuthor(input) {
+    const {action,id}=input||{};
+    const settings=this.data.settings, previous=settings.savedAuthors;
+    const index=previous.findIndex(item=>item.id===id);
+    if(id!==undefined && (typeof id!=='string'||index<0))throw Error('SAVED_AUTHOR_MISSING');
+    const next=previous.slice();
+    if(action==='delete' && index>=0 && input.confirm===true){
+      next.splice(index,1);
+    }else if(action==='save'){
+      if(typeof input.name!=='string'||typeof input.school!=='string')throw Error('INVALID_SAVED_AUTHOR');
+      const name=input.name.trim(),school=input.school.trim();
+      if(!name||!school||/[;；&＆\r\n]/.test(name+school))throw Error('INVALID_SAVED_AUTHOR');
+      if(name.length>100||school.length>200)throw Error('AUTHOR_LIST_LIMIT');
+      if(previous.some((item,i)=>i!==index && identityText(item.name)===identityText(name) &&
+          identityText(item.school)===identityText(school)))throw Error('DUPLICATE_SAVED_AUTHOR');
+      const entry={id:id??crypto.randomUUID(),name,school};
+      if(index<0)next.unshift(entry);
+      else next[index]=entry;
+    }else throw Error('INVALID_SAVED_AUTHOR');
+    settings.savedAuthors=next;
+    try{this.save();}catch(error){settings.savedAuthors=previous;throw error;}
+    return next;
+  }
   resetPreservingAPI(){
     const {settings,secrets,ideas,favoritePapers,chats}=this.data;
     const fresh=defaults();
-    for(const key of ['groups','groupNames','journals','maxPages','authorName','authorSchool','authorRole','monthFrom','monthTo','yearFrom','yearTo','enrich','language','aiProvider','deepseekModel','gptModel','chatProvider']){
+    for(const key of ['groups','groupNames','journals','maxPages','savedAuthors','authorName','authorSchool','authorRole','monthFrom','monthTo','yearFrom','yearTo','enrich','language','aiProvider','deepseekModel','gptModel','chatProvider']){
       if(settings[key]!==undefined)fresh.settings[key]=structuredClone(settings[key]);
     }
     Object.assign(fresh,{chats:chats||[],secrets:secrets||{},ideas:ideas||[],favoritePapers:favoritePapers||[]});

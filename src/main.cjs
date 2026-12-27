@@ -76,6 +76,11 @@ function handle(name,fn){ipcMain.handle(name,async(e,...args)=>{
 });}
 function wire(){
   handle('get-state',()=>snapshot());
+  handle('update-saved-author',input=>{
+    const authors=store.updateSavedAuthor(input);
+    changed();
+    return authors;
+  });
   handle('idea-delete',input=>{Ideas.deleteIdea(store.data.ideas,input);store.save();changed();return snapshot();});
   handle('idea-save',input=>{const idea=Ideas.saveIdea(store.data.ideas,input);store.save();changed();return idea;});
   handle('chat-provider',provider=>{if(!['gpt','deepseek'].includes(provider))throw Error('INVALID_PROVIDER');if(aiRequests.size)throw Error('AI_BUSY');store.data.settings.chatProvider=provider;store.save();changed();return snapshot();});

@@ -15,7 +15,7 @@ test('UI: quick export options, independent provider and reading position surviv
 test('UI: removed favorite-paper collection has no navigation or PDF actions and preserves legacy data in state',async()=>{const f=await fixture();try{
  f.state.favoritePapers=[{id:'a'.repeat(64),title:'Legacy PDF',tag:'topic',important:true,highlights:[{page:2,quote:'saved mark'}]}];f.push();assert.equal(f.w.document.querySelector('[data-view="favorites"]'),null);assert.equal(f.w.document.querySelector('[data-action^="favorite-"]'),null);assert.equal(f.state.favoritePapers[0].highlights[0].quote,'saved mark');
  }finally{f.dom.window.close();}});
-async function fixture(){const dom=new JSDOM('<html><body><div id="app"></div><div id="toast"></div></body></html>',{runScripts:'outside-only'});const w=dom.window;const listeners={};const calls=[];const state={settings:{groups:[[],[],[]],journals:[],maxPages:50,language:'zh',enrich:true},papers:[],runs:[],hasSerpKey:false,hasDeepseekKey:false,running:false,nextRun:Date.now(),timezone:'Asia/Shanghai'};w.desk={on:(n,f)=>listeners[n]=f,call:async(n,...args)=>{calls.push([n,...args]);if(n==='get-state'||n==='reset-app')return structuredClone(state);if(n==='idea-delete'){require('../src/ideas.cjs').deleteIdea(state.ideas,args[0]);listeners.state?.(structuredClone(state));return structuredClone(state);}if(n==='idea-save'){state.ideas||=[];return require('../src/ideas.cjs').saveIdea(state.ideas,args[0]);}if(n==='rename-group'){C.renameGroup(state,args[0]);listeners.state?.(structuredClone(state));return structuredClone(state);}if(n==='workspace-panel'){state.settings.panelsCollapsed||={};state.settings.panelsCollapsed[args[0].view]=args[0].collapsed;listeners.state?.(structuredClone(state));return structuredClone(state);}if(n==='chat-provider'){state.settings.chatProvider=args[0];return structuredClone(state);}if(n==='favorite-update'){Object.assign(state.favoritePapers.find(p=>p.id===args[0].id),args[0]);return structuredClone(state);}if(n==='language'){state.settings.language=args[0];listeners.state?.(structuredClone(state));}if(n==='paper-update'){Object.assign(state.papers.find(p=>p.id===args[0].id),args[0]);listeners.state?.(structuredClone(state));}if(n==='save-settings'){Object.assign(state.settings,args[0]);listeners.state?.(structuredClone(state));}return true;}};w.eval(fs.readFileSync(require.resolve('../src/controls.js'),'utf8') + fs.readFileSync(require.resolve('../src/paper-filters.js'),'utf8') + fs.readFileSync(require.resolve('../src/workspace.js'),'utf8') + fs.readFileSync(require.resolve('../src/v101.js'),'utf8') + fs.readFileSync(require.resolve('../src/dialogs.js'),'utf8') + fs.readFileSync(require.resolve('../src/reading.js'),'utf8') + fs.readFileSync(require.resolve('../src/ui.js'),'utf8'));await settle();const q=s=>w.document.querySelector(s);const click=async s=>{assert(q(s),'missing selector '+s);q(s).click();await settle();};const input=(s,v)=>{q(s).value=v;q(s).dispatchEvent(new w.Event('input',{bubbles:true}));};const change=async(s,v)=>{q(s).value=v;q(s).dispatchEvent(new w.Event('change',{bubbles:true}));await settle();};return {dom,w,q,click,input,change,calls,state,push:()=>listeners.state(structuredClone(state))};}
+async function fixture(){const dom=new JSDOM('<html><body><div id="app"></div><div id="toast"></div></body></html>',{runScripts:'outside-only'});const w=dom.window;const listeners={};const calls=[];const state={settings:{groups:[[],[],[]],journals:[],maxPages:50,language:'zh',enrich:true},papers:[],runs:[],hasSerpKey:false,hasDeepseekKey:false,running:false,nextRun:Date.now(),timezone:'Asia/Shanghai'};w.desk={on:(n,f)=>listeners[n]=f,call:async(n,...args)=>{calls.push([n,...args]);if(n==='get-state'||n==='reset-app')return structuredClone(state);if(n==='idea-delete'){require('../src/ideas.cjs').deleteIdea(state.ideas,args[0]);listeners.state?.(structuredClone(state));return structuredClone(state);}if(n==='idea-save'){state.ideas||=[];return require('../src/ideas.cjs').saveIdea(state.ideas,args[0]);}if(n==='rename-group'){C.renameGroup(state,args[0]);listeners.state?.(structuredClone(state));return structuredClone(state);}if(n==='workspace-panel'){state.settings.panelsCollapsed||={};state.settings.panelsCollapsed[args[0].view]=args[0].collapsed;listeners.state?.(structuredClone(state));return structuredClone(state);}if(n==='chat-provider'){state.settings.chatProvider=args[0];return structuredClone(state);}if(n==='favorite-update'){Object.assign(state.favoritePapers.find(p=>p.id===args[0].id),args[0]);return structuredClone(state);}if(n==='language'){state.settings.language=args[0];listeners.state?.(structuredClone(state));}if(n==='paper-update'){Object.assign(state.papers.find(p=>p.id===args[0].id),args[0]);listeners.state?.(structuredClone(state));}if(n==='save-settings'){Object.assign(state.settings,args[0]);listeners.state?.(structuredClone(state));}return true;}};w.eval(fs.readFileSync(require.resolve('../src/controls.js'),'utf8') + fs.readFileSync(require.resolve('../src/paper-filters.js'),'utf8') + fs.readFileSync(require.resolve('../src/workspace.js'),'utf8') + fs.readFileSync(require.resolve('../src/v101.js'),'utf8') + fs.readFileSync(require.resolve('../src/dialogs.js'),'utf8') + fs.readFileSync(require.resolve('../src/reading.js'),'utf8') + fs.readFileSync(require.resolve('../src/saved-authors.js'),'utf8') + fs.readFileSync(require.resolve('../src/ui.js'),'utf8'));await settle();const q=s=>w.document.querySelector(s);const click=async s=>{assert(q(s),'missing selector '+s);q(s).click();await settle();};const input=(s,v)=>{q(s).value=v;q(s).dispatchEvent(new w.Event('input',{bubbles:true}));};const change=async(s,v)=>{q(s).value=v;q(s).dispatchEvent(new w.Event('change',{bubbles:true}));await settle();};return {dom,w,q,click,input,change,calls,state,push:()=>listeners.state(structuredClone(state))};}
 test('UI: language switch, settings draft and cost estimate',async()=>{const f=await fixture();try{assert(f.w.document.body.textContent.includes('下一篇值得读'));await f.click('[data-action="language"]');assert(f.w.document.body.textContent.includes('Your next discovery'));await f.click('[data-view="settings"]');f.input('#group-0','model predictive control, valve');f.input('#journals','Nature\nScience');assert.equal(f.q('#cost').textContent,'200');f.input('#group-1','VALVE');assert.equal(f.q('#cost').textContent,'200');f.input('#serpapi-key','test-only');await f.click('[data-action="language"]');assert.equal(f.q('#serpapi-key').value,'test-only');await f.click('[data-action="save-settings"]');assert.deepEqual(Array.from(f.calls.find(x=>x[0]==='save-settings')[1].groups[0]),['model predictive control','valve']);}finally{f.dom.window.close();}});
 test('UI: author settings explain grouped search and save grouped author conditions',async()=>{const f=await fixture();try{
  assert(!f.q('#author-name'));assert(!f.q('[data-action="author-search"]'));assert.match(f.q('.settings-hint').textContent,/检索设置/);
@@ -235,4 +235,88 @@ test('V1.0.8 archive, reading providers and Quick Search survive reset',async()=
   assert.equal(f.q('#chat-search').value,'历史');assert.equal(f.q('#chat-input').value,'草稿');
   assert.equal(f.q('.chat-messages').dataset.chatId,'seed');
  } finally{f.dom.window.close();}
+});
+
+test('V1.0.9 removes seven page subtitles and the composer shortcut hint in both languages',async()=>{
+  const f=await fixture();
+  try{
+    for(const lang of ['zh','en']){
+      if(lang==='en')await f.click('[data-action="language"]');
+      for(const view of ['inbox','quick','writing','all','saved','settings','history']){
+        await f.click('.nav[data-view="'+view+'"]');
+        assert(f.q('.page-heading h1')?.textContent,view);
+        assert.equal(f.q('.page-heading p'),null,view);
+        if(view==='quick'){
+          assert.doesNotMatch(f.q('.chat-composer').textContent,/Enter/i);
+          assert.match(f.q('.chat-composer').textContent,/实时文献|live literature/);
+        }
+      }
+    }
+  }finally{f.dom.window.close();}
+});
+
+test('V1.0.9 saves pairs independently and fills or appends to the current author query',async()=>{
+  const f=await fixture();
+  const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'paperdesk-authors-'));
+  try{
+    const store=new C.Store(dir);
+    const original=f.w.desk.call;
+    f.w.desk.call=async(n,...args)=>{
+      if(n!=='update-saved-author')return original(n,...args);
+      const result=store.updateSavedAuthor(args[0]);
+      f.state.settings.savedAuthors=structuredClone(result);
+      f.push();
+      return structuredClone(result);
+    };
+    const button=a=>'[data-action="saved-author-'+a+'"]';
+    const open=()=>f.click('[data-action="saved-authors"]');
+    await f.click('[data-view="settings"]');
+    f.input('#group-0','optics');
+    f.input('#gpt-key','unsaved');
+    await open();
+    assert.equal(f.q('#modal-title').textContent,'常用作者');
+    f.input('#saved-author-name','Ming Li');
+    await f.click(button('save'));
+    assert.match(f.q('#saved-author-status').textContent,/请填写/);
+    f.input('#saved-author-school','University A');
+    await f.click(button('save'));
+    assert.equal(f.q('.saved-author-pair strong').textContent,'Ming Li');
+    assert.equal(f.q('.saved-author-pair span').textContent,'University A');
+    assert.equal(f.calls.some(c=>c[0]==='save-settings'),false);
+    await f.click(button('fill'));
+    assert.equal(f.q('#settings-author-name').value,'Ming Li');
+    assert.equal(f.q('#settings-author-school').value,'University A');
+    assert.equal(f.q('#group-0').value,'optics');
+    assert.equal(f.q('#gpt-key').value,'unsaved');
+    await open();
+    f.input('#saved-author-name','Ming Li');
+    f.input('#saved-author-school','University A');
+    await f.click(button('save'));
+    assert.match(f.q('#saved-author-status').textContent,/该姓名和机构已保存/);
+    f.input('#saved-author-school','University B');
+    await f.click(button('save'));
+    await f.click(button('edit'));
+    assert.equal(f.q('#saved-author-school').value,'University B');
+    f.input('#saved-author-name','Chen <Li>');
+    await f.click(button('save'));
+    assert.equal(f.q('.saved-author-pair strong').textContent,'Chen <Li>');
+    assert.equal(f.q('.saved-author-pair li'),null);
+    await f.click(button('append'));
+    assert.equal(f.q('#settings-author-name').value,'Ming Li; Chen <Li>');
+    assert.equal(f.q('#settings-author-school').value,'University A; University B');
+    await f.click('[data-action="save-settings"]');
+    assert.equal(f.state.settings.authorSchool,'University A; University B');
+    await open();
+    f.input('#saved-author-name','Unfinished');
+    await f.click(button('delete'));
+    await f.click(button('cancel-delete'));
+    assert.equal(f.state.settings.savedAuthors.length,2);
+    await f.click(button('delete'));
+    await f.click(button('confirm-delete'));
+    assert.equal(f.q('#saved-author-name').value,'Unfinished');
+    assert.equal(f.state.settings.savedAuthors.length,1);
+    await f.click(button('fill'));
+    assert.equal(f.q('#settings-author-school').value,'University A');
+    assert.equal(f.state.settings.authorSchool,'University A; University B');
+  }finally{f.dom.window.close();fs.rmSync(dir,{recursive:true,force:true});}
 });

@@ -48,3 +48,42 @@ test('shortcut repair updates only this app and makes desktop/start/pinned ident
 test('SerpApi receives the requested publication year bounds',async()=>{
  let requested;await P.searchScholar({groups:[['photonics']],journals:[],maxPages:1,yearFrom:2020,yearTo:2026},'dummy',{onProgress:()=>{},onPaper:()=>{},fetcher:async url=>{requested=new URL(url);return new Response(JSON.stringify({search_information:{organic_results_state:'Fully empty'}}));}});assert.equal(requested.searchParams.get('as_ylo'),'2020');assert.equal(requested.searchParams.get('as_yhi'),'2026');
 });
+
+test('saved authors migrate independently of searches, survive resets and roll back failed writes',()=>{
+  const dir=temp();
+  try{
+    const legacy=C.defaults();
+    delete legacy.settings.savedAuthors;
+    legacy.settings.authorName='Alice';
+    legacy.settings.authorSchool='College X';
+    fs.writeFileSync(path.join(dir,'library.json'),JSON.stringify(legacy));
+    const store=new C.Store(dir);
+    assert.deepEqual(store.data.settings.savedAuthors,[]);
+    const save=(name,school,id)=>store.updateSavedAuthor({action:'save',id,name,school});
+    for(const pair of [['','A'],['Li',' '],['A; B','X'],['Li','A＆B'],['Li','A\nB'],[55,'X']])
+      assert.throws(()=>save(...pair),/INVALID_SAVED_AUTHOR/);
+    assert.throws(()=>save('a'.repeat(101),'x'),/AUTHOR_LIST_LIMIT/);
+    assert.throws(()=>save('Li','x'.repeat(201)),/AUTHOR_LIST_LIMIT/);
+    const [first]=save(' Ming Li ',' University A ');
+    assert.equal(first.name,'Ming Li');
+    assert.throws(()=>save('ming  LI','university a'),/DUPLICATE_SAVED_AUTHOR/);
+    const [other]=save('Ming Li','University B');
+    assert.throws(()=>save('Ming Li','University A',other.id),/DUPLICATE_SAVED_AUTHOR/);
+    assert.throws(()=>save('A','B','no-such-id'),/SAVED_AUTHOR_MISSING/);
+    assert.throws(()=>store.updateSavedAuthor({action:'delete',id:first.id}),/INVALID_SAVED_AUTHOR/);
+    save('闫明','华东师范大学',other.id);
+    assert.equal(store.data.settings.authorName,'Alice');
+    assert(!('savedAuthors' in C.searchSettings(store.data.settings)));
+    const expected=[{id:other.id,name:'闫明',school:'华东师范大学'},first];
+    const reopened=new C.Store(dir);
+    assert.deepEqual(reopened.data.settings.savedAuthors,expected);
+    reopened.resetPreservingAPI();
+    const reset=new C.Store(dir);
+    assert.deepEqual(reset.data.settings.savedAuthors,expected);
+    reset.updateSavedAuthor({action:'delete',id:first.id,confirm:true});
+    assert.deepEqual(new C.Store(dir).data.settings.savedAuthors,[expected[0]]);
+    reset.save=()=>{throw Error('disk full');};
+    assert.throws(()=>reset.updateSavedAuthor({action:'delete',id:other.id,confirm:true}),/disk full/);
+    assert.deepEqual(reset.data.settings.savedAuthors,[expected[0]]);
+  }finally{remove(dir);}
+});
