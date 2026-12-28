@@ -22,12 +22,24 @@ async function complete(key,messages,{model='deepseek-flash',provider='deepseek'
       body:JSON.stringify({model,messages,stream:false,...(provider==='gpt'?{max_completion_tokens:8192}:{thinking:{type:'disabled'},max_tokens:8192})})
     });
   }catch{throw Error(signal?.aborted?'AI_CANCELLED':active.aborted?'AI_TIMEOUT':'NETWORK_ERROR');}
+  if(response.status===400&&typeof response.json==='function'){
+    const issue=await response.json().catch(()=>null);
+    const error=issue?.error;
+    if(error?.code==='context_length_exceeded'||/maximum context length|context window|too many input tokens/i.test(error?.message||''))
+      throw Error('AI_CONTEXT_LIMIT');
+  }
   if(!response.ok)throw Error(provider==='gpt'?({401:'GPT_AUTH',429:'GPT_RATE_LIMIT'})[response.status]||'GPT_HTTP_'+response.status:({401:'DEEPSEEK_AUTH',402:'DEEPSEEK_BALANCE',429:'DEEPSEEK_RATE_LIMIT'})[response.status]||'DEEPSEEK_HTTP_'+response.status);
   let data;try{data=await response.json();}catch{throw Error('INVALID_RESPONSE');}
   if(onUsage)onUsage({model,usage:data.usage});
   const answer=data.choices?.[0]?.message?.content;
+  if(data.choices?.[0]?.finish_reason==='length'){
+    // Only the reading pipeline uses this fragment. Other callers still reject incomplete replies.
+    const error=Error('AI_TRUNCATED');
+    if(typeof answer==='string')Object.defineProperty(error,'partial',{value:answer});
+    throw error;
+  }
+  if(data.choices?.[0]?.finish_reason==='content_filter')throw Error('INVALID_RESPONSE');
   if(typeof answer!=='string'||!answer.trim())throw Error('INVALID_RESPONSE');
-  if(data.choices[0].finish_reason==='length')throw Error('AI_TRUNCATED');
   return text(answer,100000).trim();
 }
 function conversationMessages(chat){

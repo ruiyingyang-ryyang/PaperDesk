@@ -93,11 +93,11 @@ test('text, images and long PDFs retain page evidence across all three explanati
   const record=await Reading.analyze(input,{provider:'gpt',model:'gpt-4.1',complete:async m=>{
     requests.push(m);return 'note '+requests.length;
   },onProgress:p=>steps.push(p.stage)});
-  assert.deepEqual(steps,['experiments','experiments','index','plain','technical']);
-  assert.match(requests[0][0].content,/器材型号/);assert.match(JSON.stringify(requests[1]),/last page/);
-  assert.match(JSON.stringify(requests[1]),/image_url/);
+  assert.deepEqual(steps,['experiments','experiments','experiments','index','overview','plain','technical']);
+  assert.match(requests[0][0].content,/器材型号/);assert.match(JSON.stringify(requests[2]),/last page/);
+  assert.match(JSON.stringify(requests[2]),/image_url/);
   assert.match(record.experiments,/note 1/);assert.match(record.experiments,/note 2/);
-  assert.equal(record.plain,'note 4');assert.equal(record.technical,'note 5');
+  assert.equal(record.overview,'note 5');assert.equal(record.plain,'note 6');assert.equal(record.technical,'note 7');
   assert(!JSON.stringify(record).includes('base64'));assert.equal(Reading.restore([record],[record]).length,1);
   await assert.rejects(Reading.analyze(input,{provider:'deepseek'}),/PDF_VISION_REQUIRED/);
   await assert.rejects(Reading.analyze({title:'scan',pages:[{text:''}]},{provider:'deepseek'}),/PDF_VISION_REQUIRED/);

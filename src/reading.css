@@ -57,3 +57,7 @@
 .reading-providers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:16px 0 10px}
 .reading-providers label{display:grid;min-width:0;gap:6px;font-weight:600}
 .reading-providers select{width:100%;min-width:0;font-weight:400}
+
+.reading-overview{padding:14px 16px;margin:0 0 16px;background:var(--side);border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+.reading-overview h3{font-size:1rem;margin:0 0 6px}
+.reading-overview p{margin:0;line-height:1.8}

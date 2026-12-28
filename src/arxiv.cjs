@@ -66,7 +66,7 @@ async function fetchPage(url, signal, fetcher) {
   }
   const timeout = AbortSignal.timeout(25000);
   const response = await fetcher(url, {signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    headers: {Accept: 'application/atom+xml', 'User-Agent': 'PaperDesk/1.0.9 (research desktop)'}});
+    headers: {Accept: 'application/atom+xml', 'User-Agent': 'PaperDesk/1.1.0 (research desktop)'}});
   if (!response.ok) throw Error('HTTP_' + response.status);
   return parseFeed(await response.text());
 }

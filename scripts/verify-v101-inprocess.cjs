@@ -8,6 +8,9 @@ globalThis.fetch=async(url,options={})=>{const u=new URL(url);requests.push({pat
  if(u.pathname.includes('/organization/usage/completions'))return new Response(JSON.stringify({data:[{results:[{input_tokens:120,output_tokens:30,num_model_requests:4}]}],has_more:false}));
  if(u.pathname==='/v1/organization/costs')return new Response(JSON.stringify({data:[{results:[{amount:{value:.12,currency:'usd'}}]}],has_more:false}));
  if(u.pathname==='/user/balance')return new Response(JSON.stringify({is_available:true,balance_infos:[{currency:'CNY',total_balance:'12.34'}]}));
+ if(requests.at(-1).body?.messages?.[0]?.content?.includes('生活类比')){
+   return Response.json({choices:[{message:{content:'研究人员用两组光脉冲测量频率差，就像对比两把刻度略有差异的尺子。尺子只用来说明差值，光脉冲还涉及相位。'},finish_reason:'stop'}]});
+ }
  if(u.pathname==='/v1/chat/completions'||u.pathname==='/chat/completions'){if(deferReply)await new Promise(r=>releaseReply=r);return new Response(JSON.stringify({usage:{prompt_tokens:80,completion_tokens:40,prompt_tokens_details:{cached_tokens:10}},choices:[{message:{content:'## 新回答\n\n'+('这是长回答，用于验证阅读位置。\n\n'.repeat(50))},finish_reason:'stop'}]}));}throw Error('Unexpected mock request');};
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const js=code=>win.webContents.executeJavaScript(code);
@@ -40,6 +43,9 @@ async function run(){await wait('!!document.querySelector(".nav")');
    await wait('!!document.querySelector(".reading-report,.reading-error")');
    assert.equal(await js('document.querySelector(".reading-error")?.textContent||""'),'');
    assert.equal(await js('document.querySelectorAll(".reading-tabs button").length'),3);
+   assert(await js('document.querySelector(".reading-overview").textContent.includes("尺子")'));
+   assert.equal(await js('document.querySelector("[data-tab=technical]").textContent'),'论文解读');
+   assert(await js('!document.querySelector(".view-reading .page-heading p")'));
    await click('[data-tab="experiments"]');await click('[data-action="reading-star"]');
    await click('.nav[data-view="saved"]');await click('.reading-item');
    assert.equal((await state()).readings[0].starred,true);
@@ -49,22 +55,46 @@ async function run(){await wait('!!document.querySelector(".nav")');
    await shot('v108-analysis.png');
  });
  await check('GPT local tokens and organization costs use read-only queries',async()=>{const count=requests.filter(r=>r.body).length;await click('[data-action="api-balance"]');await wait('document.querySelector(".modal").textContent.includes("USD 0.1200")');const text=await js('document.querySelector(".modal").textContent');const geometry=await js("(()=>{const d=document.querySelector('.modal').getBoundingClientRect(),b=document.querySelector('[data-action=\"refresh-balance\"]').getBoundingClientRect();return {count:document.querySelectorAll('.modal').length,right:d.right-b.right,bottom:d.bottom-b.bottom};})()");assert.equal(geometry.count,1);assert(geometry.right>=12&&geometry.bottom>=12);await js("document.querySelector('.modal').dataset.testIdentity='same'");await click('[data-action="refresh-balance"]');await wait("!document.querySelector('[data-action=\"refresh-balance\"]').disabled");assert.equal(await js("document.querySelector('.modal').dataset.testIdentity"),'same');assert(text.includes('160'));assert(text.includes('120'));assert.equal(requests.filter(r=>r.body).length,count);await shot('v101-api-usage.png');await click('[data-action="modal-close"]');});
+ await check('refresh stays visible at the lower right while the usage cards scroll',async()=>{
+   win.setSize(440,500);
+   await click('[data-action="api-balance"]');
+   await wait('!!document.querySelector(".balance-modal-footer button:enabled")');
+   const geometry=await js(`(()=>{
+     const modal=document.querySelector('.balance-modal').getBoundingClientRect();
+     const body=document.querySelector('.balance-modal-body');
+     const button=document.querySelector('[data-action="refresh-balance"]');
+     const rect=button.getBoundingClientRect();
+     body.scrollTop=body.scrollHeight;
+     return {width:rect.width,height:rect.height,top:rect.top,after:button.getBoundingClientRect().top,
+       right:modal.right-rect.right,bottom:modal.bottom-rect.bottom,visible:rect.bottom<=innerHeight,
+       overlap:body.getBoundingClientRect().bottom>rect.top};
+   })()`);
+   assert(geometry.width>=100&&geometry.height>=35);
+   assert(geometry.bottom>=12&&geometry.bottom<32&&geometry.right>=12&&geometry.right<32);
+   assert(geometry.visible&&!geometry.overlap);
+   assert.equal(geometry.top,geometry.after);
+   await click('[data-action="modal-close"]');
+   win.setSize(1370,900);
+ });
  await check('analysis and token totals persist without saving PDF bytes',async()=>{const s=new C.Store(profile);assert(s.data.readings[0].starred);assert.equal(s.data.readings[0].title,'test');assert(s.data.readings[0].pages>0);assert.equal(s.data.gptUsage.reduce((n,row)=>n+row.inputTokens,0),160);});
- await check('saved author pairs persist separately, fill both fields and remain red on both themes',async()=>{
+ await check('ordinary text is neutral, saved author pairs fill both fields and remain red',async()=>{
    await click('[data-view="settings"]');
+   await fill('#settings-author-name','Temporary author');
+   await fill('#settings-author-school','University B');
+   assert.equal(await js('getComputedStyle(document.querySelector("#settings-author-name")).color'),'rgb(0, 0, 0)');
    await click('[data-action="saved-authors"]');
    await fill('#saved-author-name','Ming Li');
    await fill('#saved-author-school','University A');
    const color=selector=>js('getComputedStyle(document.querySelector('+JSON.stringify(selector)+')).color');
-   assert.equal(await color('#saved-author-name'),'rgb(191, 39, 56)');
+   assert.equal(await color('#saved-author-name'),'rgb(0, 0, 0)');
    assert.equal(await color('#saved-author-school'),await color('#saved-author-name'));
    await click('[data-action="saved-author-save"]');
    await wait('!!document.querySelector(".saved-author-pair")');
    const saved=new C.Store(profile).data.settings;
    assert.equal(saved.savedAuthors[0].name,'Ming Li');
    assert.equal(saved.authorName,'');
-   assert.equal(await color('.saved-author-pair strong'),await color('#saved-author-name'));
-   await shot('v109-saved-authors.png');
+   assert.equal(await color('.saved-author-pair strong'),'rgb(191, 39, 56)');
+   await shot('v110-saved-authors.png');
    await click('[data-action="saved-author-fill"]');
    assert.equal(await js('document.querySelector("#settings-author-name").value'),'Ming Li');
    assert.equal(await js('document.querySelector("#settings-author-school").value'),'University A');
@@ -72,9 +102,10 @@ async function run(){await wait('!!document.querySelector(".nav")');
    await click('[data-action="toggle-theme"]');
    win.setSize(420,760);
    await click('[data-action="saved-authors"]');
-   assert.equal(await color('#saved-author-school'),'rgb(255, 141, 150)');
+   assert.equal(await color('.saved-author-pair strong'),'rgb(255, 141, 150)');
+   assert.notEqual(await color('#saved-author-school'),await color('.saved-author-pair strong'));
    assert(await js('document.querySelector(".modal").scrollWidth<=document.querySelector(".modal").clientWidth+1'));
-   await shot('v109-narrow-dark.png');
+   await shot('v110-narrow-dark.png');
    await click('[data-action="modal-close"]');
    win.setSize(1370,900);
  });

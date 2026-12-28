@@ -19,10 +19,10 @@ function fixture(blocked){
 test('independent providers use saved model and credentials, with only text going to the theory service',async()=>{
  const {run,calls,store}=fixture();
  await run({provider:'gpt',technicalProvider:'deepseek',key:'ignored',model:'ignored',pages:[{text:'a',image:'data:image/jpeg;base64,AAAA'}]});
- assert.deepEqual(calls.map(c=>c.body.model),['gpt-4.1-mini','gpt-4.1-mini','deepseek-v4-pro']);
- assert.deepEqual(calls.map(c=>c.token),['Bearer test-gpt','Bearer test-gpt','Bearer test-deepseek']);
- assert.match(calls[2].body.messages[0].content,/专业说明/);
- assert(!JSON.stringify(calls[2]).includes('image_url'));
+ assert.deepEqual(calls.map(c=>c.body.model),['gpt-4.1-mini','gpt-4.1-mini','gpt-4.1-mini','deepseek-v4-pro']);
+ assert.deepEqual(calls.map(c=>c.token),['Bearer test-gpt','Bearer test-gpt','Bearer test-gpt','Bearer test-deepseek']);
+ assert.match(calls[3].body.messages[0].content,/专业说明/);
+ assert(!JSON.stringify(calls[3]).includes('image_url'));
  assert.equal(store.data.settings.aiProvider,'deepseek');
  const [r]=Reading.restore([],store.data.readings);
  assert.equal(r.technicalProvider,'deepseek');assert.equal(r.technicalModel,'deepseek-v4-pro');
@@ -38,8 +38,8 @@ test('missing theory key or invalid selection prevents all requests',async()=>{
 test('default provider follows saved settings and older reports remain accessible',async()=>{
  const {calls,run,store}=fixture();
  await run({});
- assert.equal(calls.length,3);assert(calls.every(c=>c.body.model==='deepseek-v4-pro'));
- const {technicalModel,technicalProvider,...legacy}=store.data.readings[0];
+ assert.equal(calls.length,4);assert(calls.every(c=>c.body.model==='deepseek-v4-pro'));
+ const {technicalModel,technicalProvider,overview,...legacy}=store.data.readings[0];
  const [restored]=Reading.restore([],[legacy]);
  assert.equal(restored.technicalModel,legacy.model);
 });

@@ -14,16 +14,18 @@ function readingSelectors(busy,primary,theory,missing){
     </select></label>`;
   const model=p=>p==='gpt'?'GPT · '+(state.settings.gptModel||'gpt-4.1'):'DeepSeek · '+(state.settings.deepseekModel||'deepseek-flash');
   return `<div class="reading-providers">
-    ${picker('reading-provider',wx('论文解读接口','Analysis provider'),wx('跟随检索设置','Use search settings'),readingChoice)}
-    ${picker('theory-provider',wx('论文理论（专业说明）','Theory (technical review)'),wx('跟随论文解读','Use analysis provider'),theoryChoice)}
+    ${picker('reading-provider',wx('主解读接口','Main provider'),wx('跟随检索设置','Use search settings'),readingChoice)}
+    ${picker('theory-provider',wx('论文解读','Paper interpretation'),wx('跟随主解读接口','Use main provider'),theoryChoice)}
   </div>
-  <p class="help">${esc(model(primary))}${primary===theory?'':' · '+wx('理论部分','Theory')+' — '+esc(model(theory))}</p>
-  ${primary===theory?'':`<p class="help">${wx('专业说明将把论文文本和整理出的证据发送给另一家服务商，页面图像仅发送给主解读接口。','The theory provider also receives text and evidence. Only the main provider receives page images.')}</p>`}
+  <p class="help">${esc(model(primary))}${primary===theory?'':' · '+wx('论文解读','Interpretation')+' — '+esc(model(theory))}</p>
+  ${primary===theory?'':`<p class="help">${wx('论文解读会将文本和整理后的证据发送给另一家服务商，页面图像仅发送给主解读接口。','The interpretation provider also receives text and evidence. Only the main provider receives page images.')}</p>`}
   ${missing?`<p class="reading-error">${esc(missing==='gpt'?'GPT':'DeepSeek')} ${wx('尚未配置密钥，请在检索设置中保存。','needs a key in Search settings.')}</p>`:''}`;
 }
 const readingLabel=key=>({
-  plain:wx('通俗解说','Plain language'),technical:wx('专业说明','Technical review'),
+  plain:wx('通俗解说','Plain language'),technical:wx('论文解读','Paper interpretation'),
   experiments:wx('实验与图表详解','Experiments & figures'),summary:wx('整理证据','Organizing evidence'),
+  overview:wx('简短概述','Brief overview'),split:wx('分段解读','Splitting section'),
+  resume:wx('接续解读','Continuing section'),compact:wx('精简重试','Retrying concisely'),
   index:wx('汇总跨页实验','Indexing experiments'),extract:wx('本机解析','Reading locally')
 })[key];
 function resetReading(){
@@ -40,7 +42,7 @@ function readingHTML(){
   const {primary,theory,missing}=readingProviders();
   const gpt=primary==='gpt',busy=!!readingJob;
   const r=state.readings.find(item=>item.id===readingId);
-  const empty=wx('导入论文 PDF，生成三个部分的解读。','Import a PDF for a three-part analysis.');
+  const empty=wx('导入论文 PDF，生成简短概述与详细解读。','Import a PDF for a brief overview and detailed analysis.');
   const tabs=['plain','technical','experiments'];
   const tools=`<input hidden type="file" id="reading-file" accept=".pdf,application/pdf">
     ${btn('reading-import',wx('导入 PDF','Import PDF'),'folder',readingFile||r?'':'primary',busy?'disabled':'')}
@@ -48,23 +50,25 @@ function readingHTML(){
   const intro=`<section class="panel reading-intro">
     <h2>${esc(readingFile?.name||empty)}</h2>
     ${readingSelectors(busy,primary,theory,missing)}
-    <p class="help">${wx('文件在本机解析。点击开始解读后，正文将分批发送到所选 AI 服务，可能产生多次调用费用。','The PDF is parsed locally. Starting analysis sends text to the selected AI service in batches. Multiple requests may incur charges.')}</p>
+    <p class="help">${wx('文件在本机解析。点击开始解读后，正文将分批发送到所选 AI 服务，长文会自动拆分，超限时会重试，可能产生多次调用费用。','The PDF is parsed locally. Starting analysis sends text to the selected AI service in batches. Long papers and automatic retries may incur multiple charges.')}</p>
     ${gpt?`<label class="vision-option"><input type="checkbox" id="reading-visual" ${readingVisual?'checked':''} ${busy?'disabled':''}>${wx('同时发送页面图像，适用于扫描件和图表。需支持图像的模型，会增加用量。','Include page images for scans and plots. Requires a vision model and uses more tokens.')}</label>`:''}
     ${!gpt||!readingVisual?`<p class="help">${wx('文字模式依据正文、图注和可提取的表格解读。扫描件或图中独有的数值请选用支持图像的 GPT 模型并开启页面图像。','Text mode uses extractable text, captions and tables. For scans or values only in plots, use a vision-capable GPT model with page images.')}</p>`:''}
     ${missing?btn('nav',wx('配置 API 密钥','Configure API key'),'sliders','small','data-view="settings"'):''}
     <div id="reading-status" role="status">${esc(readingStatus)}</div>
     ${readingError?`<p class="reading-error" role="alert">${esc(readingError)}</p>`:''}
   </section>`;
-  return `<div class="page-heading"><div><h1>${t('reading')}</h1><p>${wx('从研究问题读到实验细节。','From the research question to the experimental details.')}</p></div><div class="row wrap">${tools}</div></div>
+  return `<div class="page-heading"><div><h1>${t('reading')}</h1></div><div class="row wrap">${tools}</div></div>
     <div class="reading-grid">
       <aside class="reading-history"><h3>${wx('解读记录','History')}</h3>
       ${readingFile?btn('reading-pending',readingFile.name,'book','reading-pending'):''}
       ${state.readings.map(item=>readingItem(item)).join('')||`<p class="help">${wx('完成的解读将保存在本机。','Completed analyses are saved locally.')}</p>`}</aside>
       <div class="reading-body">${r?`<section class="panel reading-report">
-        <div class="row between wrap"><small>${esc(r.model)}${r.technicalModel&&r.technicalModel!==r.model?' · '+wx('理论','Theory')+' '+esc(r.technicalModel):''} · ${r.pages} ${wx('页','pages')} · ${r.visual?wx('图文模式','Text + images'):wx('文字模式','Text only')}</small>
+        <div class="row between wrap"><small>${esc(r.model)}${r.technicalModel&&r.technicalModel!==r.model?' · '+wx('论文解读','Interpretation')+' '+esc(r.technicalModel):''} · ${r.pages} ${wx('页','pages')} · ${r.visual?wx('图文模式','Text + images'):wx('文字模式','Text only')}</small>
         <div class="row wrap">${btn('reading-star',r.starred?wx('取消星标','Unstar'):t('saved'),'star','small',`data-id="${r.id}" aria-pressed="${r.starred}"`)}
         ${btn('reading-remove',wx('删除解读','Delete analysis'),'trash','small ghost',`data-id="${r.id}"`)}</div></div>
         <h2>${esc(r.title)}</h2>
+        ${r.overview?`<section class="reading-overview"><h3>${readingLabel('overview')}</h3>
+          <div data-rich="${esc(r.overview)}"></div></section>`:''}
         <div class="reading-tabs">${tabs.map(k=>btn('reading-tab',readingLabel(k),'','small',`data-tab="${k}" aria-pressed="${k===readingTab}"`)).join('')}</div>
         <p class="help">${wx('AI 生成的解读可能有误，请按页码核对原文和图表。','Check AI-generated details against the original pages and figures.')}</p>
         <article class="rich-text reading-text" data-rich="${esc(r[readingTab])}"></article></section>`:
@@ -177,7 +181,8 @@ async function readingAction(action,b){
       PDF_SIZE:wx('请选择不超过 150 MB 的非空 PDF。','Choose a nonempty PDF up to 150 MB.'),
       PDF_IMAGES_SIZE:wx('页面图像过大，请分卷导入或关闭图像。','Split the PDF or disable images.'),
       PDF_VISION_REQUIRED:wx('没有提取到文字，请使用支持看图的 GPT 模型并开启页面图像。','No text extracted. Use a vision-capable GPT model with page images.'),
-      AI_TRUNCATED:wx('模型输出达到上限，未保存不完整的解读。请分卷重试。','Output limit reached. Split the file and retry.'),
+      AI_TRUNCATED:wx('自动重试后仍未生成完整解读。请换用输出容量更大的模型，或选取相关章节重试。','Automatic retries could not finish the report. Try a model with a larger output limit or select relevant sections.'),
+      AI_CONTEXT_LIMIT:wx('模型无法容纳当前材料，请更换支持长文本的模型，或关闭页面图像。','Try a longer-context model or turn off page images.'),
       GPT_HTTP_400:wx('请求未被接受。请检查模型是否支持图像或缩小文件后重试。','Request rejected. Check vision support or try a smaller file.')
     };
     readingError=control.signal.aborted?wx('已停止解读。','Analysis stopped.'):problem[err.message]||

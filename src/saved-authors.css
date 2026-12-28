@@ -4,7 +4,9 @@
 .saved-author-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;margin:18px 0 12px}
 .saved-author-fields label{display:grid;min-width:0;gap:6px;color:var(--secondary);font-size:var(--text-small)}
 .saved-author-fields input{min-width:0;font-size:1rem}
-#settings-author-name,#settings-author-school,.saved-authors-modal input,
+#settings-author-name,#settings-author-school,.saved-authors-modal input{color:#000}
+:root[data-theme=dark] :is(#settings-author-name,#settings-author-school,.saved-authors-modal input){color:var(--ink)}
+:root :is(#settings-author-name,#settings-author-school,.saved-authors-modal input).saved-author-match,
 .saved-author-pair,.saved-authors-modal .remove-author{color:var(--corr-ink)}
 .saved-author-toolbar{justify-content:flex-end}
 #saved-author-status{flex:1 1 130px;font-size:var(--text-small);color:var(--secondary)}

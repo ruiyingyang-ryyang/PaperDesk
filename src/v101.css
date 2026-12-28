@@ -1,1 +1,26 @@
-.chat-provider{display:flex;gap:8px;align-items:center;flex-shrink:0;font-size:12px}.chat-provider select{max-width:155px;padding:5px 8px}.chat-panel-top{flex-wrap:wrap;gap:8px}.chat-panel-top h2{flex:1;min-width:100px}.gpt-usage{margin-top:12px}.gpt-usage p{margin-top:8px;overflow-wrap:anywhere}.balance-grid{margin-top:12px}.modal:has(.gpt-usage){max-height:88vh;overflow:auto;width:min(650px,95vw)}.admin-key-field{margin:15px 0}
+.chat-provider{display:flex;gap:8px;align-items:center;flex-shrink:0;font-size:12px}.chat-provider select{max-width:155px;padding:5px 8px}.chat-panel-top{flex-wrap:wrap;gap:8px}.chat-panel-top h2{flex:1;min-width:100px}.gpt-usage{margin-top:12px}.gpt-usage p{margin-top:8px;overflow-wrap:anywhere}.balance-grid{margin-top:12px}.admin-key-field{margin:15px 0}
+
+/* The summary cards scroll independently of the title and refresh action. */
+.modal.balance-modal{
+  width:min(650px,100%);max-height:min(88dvh,calc(100dvh - 40px));
+  display:flex;flex-direction:column;gap:14px;overflow:hidden
+}
+.balance-modal .modal-header{flex:none}
+.balance-modal .modal-header h2{margin:0}
+.balance-modal-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px 8px 2px 2px}
+.balance-modal-footer{
+  flex:none;display:flex;align-items:center;justify-content:space-between;
+  gap:12px;padding-top:12px;border-top:1px solid var(--line)
+}
+.balance-modal-footer small{min-width:0;color:var(--secondary);font-size:var(--text-small);overflow-wrap:anywhere;line-height:1.5}
+.balance-modal-footer button[data-action="refresh-balance"]{
+  flex:none;margin-left:auto;width:auto;min-width:104px;min-height:36px;height:auto;
+  padding:8px 16px;gap:7px;font-size:1rem;line-height:1.35;white-space:nowrap;justify-content:center
+}
+.balance-modal-footer button svg{width:1.15em;height:1.15em;flex:none}
+.balance-modal .gpt-usage button{max-width:100%;white-space:normal;height:auto}
+@media(max-width:520px),(max-height:560px){
+  .modal.balance-modal{max-height:calc(100dvh - 32px);gap:10px;padding:16px}
+  .balance-modal-footer{gap:8px;padding-top:10px}
+  .balance-modal-footer button[data-action="refresh-balance"]{padding:8px 12px}
+}

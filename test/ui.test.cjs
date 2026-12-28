@@ -320,3 +320,48 @@ test('V1.0.9 saves pairs independently and fills or appends to the current autho
     assert.equal(f.state.settings.authorSchool,'University A; University B');
   }finally{f.dom.window.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('V1.1.0 overview is searchable in starred analyses and optional on legacy reports',async()=>{
+  const f=await fixture();
+  try{
+    f.state.readings=['latest','legacy'].map(id=>({id,title:id,plain:'plain',technical:'technical',
+      experiments:'evidence',pages:1,createdAt:1,starred:true,...(id==='latest'?{overview:'像两把刻度尺'}:{})}));
+    f.push();
+    await f.click('[data-view="reading"]');
+    assert.equal(f.q('.page-heading p'),null);
+    assert.equal(f.q('label[for="theory-provider"]').firstChild.textContent.trim(),'论文解读');
+    await f.click('.reading-item[data-id="legacy"]');
+    assert.equal(f.q('.reading-overview'),null);
+    await f.click('[data-view="saved"]');
+    f.input('#filter','刻度尺');
+    assert.equal(f.w.document.querySelectorAll('.reading-item').length,1);
+    await f.click('.reading-item');
+    assert.equal(f.q('.reading-overview [data-rich]').getAttribute('data-rich'),'像两把刻度尺');
+    assert.equal(f.q('[data-tab="technical"]').textContent,'论文解读');
+    await f.click('[data-tab="technical"]');
+    assert.equal(f.q('.reading-text').getAttribute('data-rich'),'technical');
+  }finally{f.dom.window.close();}
+});
+
+test('V1.1.0 ordinary and mixed authors use neutral ink until the pairs match saved records',async()=>{
+  const f=await fixture();
+  try{
+    f.state.settings.savedAuthors=[{id:'one',name:'Ming Li',school:'University A'}];
+    f.push();
+    await f.click('[data-view="settings"]');
+    const marked=()=>f.q('#settings-author-name').classList.contains('saved-author-match');
+    f.input('#settings-author-name','Ming Li');
+    f.input('#settings-author-school','University B');
+    assert(!marked());
+    f.input('#settings-author-school','University A');
+    assert(marked());
+    f.input('#settings-author-name','Ming Li; Ming Li');
+    f.input('#settings-author-school','University A; University B');
+    assert(!marked());
+    await f.click('[data-action="saved-authors"]');
+    f.input('#saved-author-name','Other');
+    f.input('#saved-author-school','University A');
+    assert(!f.q('#saved-author-name').classList.contains('saved-author-match'));
+    assert.equal(f.q('.saved-author-pair strong').textContent,'Ming Li');
+  }finally{f.dom.window.close();}
+});

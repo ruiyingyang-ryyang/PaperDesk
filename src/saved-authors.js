@@ -39,6 +39,7 @@ function authorNotice(text){
 function editSavedAuthor(author){
   Object.assign(modal,{editing:author?.id,name:author?.name||'',school:author?.school||'',deleting:null});
   renderModal();
+  syncAuthorInk();
   $('#saved-author-name').focus();
 }
 
@@ -72,6 +73,7 @@ async function savedAuthorAction(action,button){
   if(action==='saved-author-delete'||action==='saved-author-cancel-delete'){
     dialog.deleting=action==='saved-author-delete'?id:null;
     renderModal();
+    syncAuthorInk();
     return;
   }
   const removing=action==='saved-author-confirm-delete'&&dialog.deleting===id;
@@ -86,7 +88,7 @@ async function savedAuthorAction(action,button){
     if(draft)draft.savedAuthors=authors;
     if(modal!==dialog)return;
     if(!removing||dialog.editing===id)editSavedAuthor(null);
-    else{dialog.deleting=null;renderModal();}
+    else{dialog.deleting=null;renderModal();syncAuthorInk();}
     authorNotice(removing?wx('已删除','Deleted'):wx('已保存','Saved'));
   }catch(error){
     if(modal!==dialog)return;

@@ -15,6 +15,28 @@ function appearance(){return state.settings.appearance||{theme:'light',fontSize:
 function applyAppearance(){const p=appearance();document.documentElement.dataset.theme=p.theme==='dark'?'dark':'light';document.documentElement.style.setProperty('--app-font',Math.max(11,Math.min(20,p.fontSize||13))+'px');}
 async function saveAppearance(value){if(editingSettings())draft=capture();const revision=++appearanceRevision;pendingAppearance={...appearance(),...value};state.settings.appearance={...pendingAppearance};applyAppearance();const result=await call('appearance',{...pendingAppearance});if(revision===appearanceRevision){pendingAppearance=null;if(result&&result.settings)state=normalState(result);}}
 function appearancePanel(){return '<section class="appearance-panel"><label class="appearance-row" for="font-size"><span>'+u('font')+'</span><output id="font-value" for="font-size">'+(appearance().fontSize||13)+'</output></label><input id="font-size" type="range" min="11" max="20" step="1" value="'+(appearance().fontSize||13)+'" aria-label="'+u('font')+'"><div class="font-endpoints"><span>11</span><span>20</span></div></section>';}
+// A name alone cannot identify a saved record: the institution and grouping must match too.
+function syncAuthorInk(){
+  const normalize=value=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+  const pair=(name,school)=>JSON.stringify([normalize(name),normalize(school)]);
+  const saved=new Set((state.settings.savedAuthors||[]).map(a=>pair(a.name,a.school)));
+  const names=$('#settings-author-name'),schools=$('#settings-author-school');
+  if(names&&schools){
+    const groups=parseAuthorGroups(names.value),orgs=parseAuthorGroups(schools.value);
+    const match=groups.length>0&&groups.length===orgs.length&&groups.every((group,i)=>
+      group.length===orgs[i].length&&group.every((name,j)=>saved.has(pair(name,orgs[i][j]))));
+    for(const field of [names,schools])field.classList.toggle('saved-author-match',match);
+  }
+  const name=$('#saved-author-name'),school=$('#saved-author-school');
+  if(name&&school){
+    const match=saved.has(pair(name.value,school.value));
+    for(const field of [name,school])field.classList.toggle('saved-author-match',match);
+  }
+}
+document.addEventListener('input',event=>{
+  if(event.target.matches('#settings-author-name,#settings-author-school,#saved-author-name,#saved-author-school'))syncAuthorInk();
+});
+
 function authorConfig(s){return `<section class="panel author-config"><div class="row between author-heading"><h2>${t('authorLookup')}</h2>${btn('saved-authors',wx('常用作者','Saved authors'),'','small','aria-haspopup="dialog"')}</div><p class="help">${esc(u('authorSearchHelp'))}</p><label for="settings-author-name">${u('authorOptional')}</label><textarea id="settings-author-name" rows="2">${esc(s.authorName||'')}</textarea><div class="field"><label for="settings-author-school">${u('schoolOptional')}</label><textarea id="settings-author-school" rows="2">${esc(s.authorSchool||'')}</textarea></div><div class="field"><label for="settings-author-role">${t('authorRole')}</label><select id="settings-author-role">${option('either',t('eitherRole'),s.authorRole||'either')}${option('first',t('first'),s.authorRole)}${option('corresponding',t('corr'),s.authorRole)}</select></div>${view==='settings'?`<div class="year-range">${monthField('month-from',u('fromYear'),s.monthFrom??(s.yearFrom?s.yearFrom+'-01':''))}${monthField('month-to',u('toYear'),s.monthTo??(s.yearTo?s.yearTo+'-12':''))}</div>`:''}</section>`;}
 
 function ymd(value){const d=new Date(value);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
